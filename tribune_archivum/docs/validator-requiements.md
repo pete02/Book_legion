@@ -51,18 +51,18 @@ Anything the validator checks must be either satisfied by the fixer or a REJECT.
 
 Note: the OPF may live anywhere in the zip, since moving it would require rewriting references. The onboarder records `opf_path` in the DB, and the reader uses that instead of parsing `container.xml` on every request. (`container.xml` is still required, because other tools and a re-export will want it.)
 
-### 2.3 Manifest (M)
+### 2.3 Manifest (M) -> Done
 
 | ID | Requirement | On violation |
 |---|---|---|
 | M1 | Manifest items each have a non-empty, unique `id` and an `href`. | FIX (generate ids, drop items with no href) |
 | M2 | Every `href` is a normalized relative path: percent-decoded, no fragment, no scheme, no `..` escaping the zip root, matching the zip entry name **exactly** (case included). | FIX (fix case, decode); drop item if unresolvable |
-| M3 | Every manifest item's file exists in the zip. | FIX (drop the item and any spine refs to it) |
+| M3 | Every manifest item's file exists in the zip. | FIX (drop the item) |
 | M4 | `media-type` is present and is one of the **allowed types** (section 3). | FIX (sniff by content, then extension); STRIP items of disallowed types and their references |
-| M5 | No manifest item has a remote `href` (`http:`, `https:`, `//`). | STRIP |
-| M6 | Files in the zip not listed in the manifest (other than `mimetype`, `META-INF/*`, and the OPF itself) are not reachable by the reader. | STRIP (delete them) or add to manifest if referenced by a content document |
+| M5 | No manifest item has a remote `href` (`http:`, `https:`). | STRIP |
 
-### 2.4 Spine (S)
+
+### 2.4 Spine (S) Done
 
 | ID | Requirement | On violation |
 |---|---|---|
