@@ -47,7 +47,7 @@ Anything the validator checks must be either satisfied by the fixer or a REJECT.
 | O2 | The OPF has no `<guide>` element. | STRIP (after using it to locate a cover) |
 | O3 | Exactly one `<manifest> ` element. | Merge the two manifests into one, removing any duplicates. Refuse any epub without manifest |
 | O4 | Exactly one `<spine> ` element. | Merge the two manifests into one, removing any duplicates. Refuse any epub without spine |
-
+| O5 | The OPF has no `<guide>`. | FIX (strip) |
 
 Note: the OPF may live anywhere in the zip, since moving it would require rewriting references. The onboarder records `opf_path` in the DB, and the reader uses that instead of parsing `container.xml` on every request. (`container.xml` is still required, because other tools and a re-export will want it.)
 
@@ -70,25 +70,27 @@ Note: the OPF may live anywhere in the zip, since moving it would require rewrit
 | S2 | Every `itemref/@idref` matches a manifest item. | FIX (drop dangling refs) |
 | S3 | No `linear="no"` attributes. All items are linear. | FIX (remove the attribute; log it) |
 | S4 | No duplicate idrefs in the spine. | FIX (keep first) |
+| S5 | The nav item is **not** in the spine. | FIX (remove from the spine) |
 
 **The spine is the chapter list.** The reader's "chapter N" is spine item N. Chapter indices and cursors never depend on the nav document.
-
 ### 2.5 Navigation (N)
 
 Nav is used **only for titles and the table-of-contents UI**. It never determines chapter order or count.
 
+**TOC source, first usable one wins** (usable = at least one entry targeting a spine item):
+1. Existing EPUB 3 nav (`properties="nav"`)
+2. NCX `navMap`
+3. Synthesized from the spine, one entry per spine item
+
 | ID | Requirement | On violation |
 |---|---|---|
-| N1 | Exactly one manifest item has `id="nav"`, and that same item has `properties="nav"` and `media-type="application/xhtml+xml"`. | REJECT |
-| N2 | The nav item is **not** in the spine. | FIX (remove from the spine) |
-| N3 | The nav file is well-formed XML and contains exactly one `<nav epub:type="toc">` (other `<nav>` elements such as landmarks and page-list are removed). | FIX |
-| N4 | The toc `<nav>` contains a single `<ol>` with nested `<li><a href>` entries (and optionally a nested `<ol>`). Every `<li>` has an `<a>` (no `<span>`-only headings). | FIX (convert spans, flatten odd structures) |
-| N5 | Every `<a href>` is relative to the nav file, and its target (before `#`) is a spine item. | FIX (drop entries whose target is not in the spine) |
-| N6 | Every label is non-empty after trimming. | FIX (derive from target's first heading, else `Chapter N`) |
-| N7 | Nav has at least one entry. If the source has no TOC at all, the fixer **synthesizes** one from the spine (first heading of each spine document, else `Chapter N`). | FIX |
-| N8 | The NCX is removed: no manifest item with `application/x-dtbncx+xml`, no `spine/@toc`. | FIX (convert NCX to nav first, then STRIP) |
-
-A book with an NCX only is the most common case. The fixer converts NCX `navPoint` trees into the nav `ol`/`li` structure, then removes the NCX.
+| N1 | Exactly one manifest item has `id="nav"`, `properties="nav"` and `media-type="application/xhtml+xml"`. | FIX (rename or create; resolve ID collisions and update references) |
+| N2 | The nav file is well-formed XML with exactly one `<nav>`, of `epub:type="toc"`. | FIX (rebuild; drop other navs) |
+| N3 | The toc nav contains a single `<ol>` of `<li><a href>` entries, each optionally with a nested `<ol>`. | FIX (convert spans, flatten odd structures) |
+| N4 | Every `href` is relative to the nav file and targets a spine item. | FIX (drop the entry, promote its children) |
+| N5 | Every label is non-empty after trimming. | FIX (first heading of target, else `Chapter N`) |
+| N6 | Nav has at least one entry. Checked after N5. | FIX (synthesize from spine, labels as in N6) |
+| N7 | No NCX manifest item . | FIX (strip after TOC source selection) |
 
 ### 2.6 Cover (V)
 

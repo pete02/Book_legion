@@ -1,6 +1,7 @@
 mod tests;
 
-use std::collections::HashSet;
+use core::error;
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::fmt;
 
@@ -35,13 +36,6 @@ impl Error for SpineError {}
 
 /// Runs the O4, S1-S4 and N2 spine repairs over an in-memory OPF string.
 pub fn fix_spine(mut opf_string: String) -> Result<String, Box<dyn Error>> {
-    let root = Element::parse(opf_string.as_bytes())?;
-    let spine_count = root.children.iter().filter(|node| is_spine(node)).count();
-
-    if spine_count > 1 {
-        opf_string = merge_spines(&opf_string)?;
-    }
-
     let issues = validate_spine_issues(&opf_string)?;
     if !issues.is_empty() {
         opf_string = fix_spine_issues(&opf_string, issues)?;
@@ -54,57 +48,6 @@ pub fn fix_spine(mut opf_string: String) -> Result<String, Box<dyn Error>> {
     Ok(opf_string)
 }
 
-/// Folds every extra `<spine>` into the first one, keeping document order and
-/// dropping itemrefs that are already present (O4).
-pub fn merge_spines(opf_xml: &str) -> Result<String, Box<dyn Error>> {
-    let mut package = Element::parse(opf_xml.as_bytes())?;
-
-    let spine_positions: Vec<usize> = package
-        .children
-        .iter()
-        .enumerate()
-        .filter(|(_, node)| is_spine(node))
-        .map(|(index, _)| index)
-        .collect();
-
-    let Some(&first_index) = spine_positions.first() else {
-        return Err(Box::new(SpineError::MissingSpine));
-    };
-
-    let mut carried: Vec<XMLNode> = Vec::new();
-    let mut moved_count = 0usize;
-
-    for &later_index in spine_positions.iter().skip(1) {
-        let XMLNode::Element(later_spine) = &package.children[later_index] else {
-            continue;
-        };
-
-        let kept = child_nodes(&package.children[first_index]);
-        for child in &later_spine.children {
-            if kept.contains(&child) || carried.contains(child) {
-                continue;
-            }
-            carried.push(child.clone());
-            moved_count += 1;
-        }
-    }
-
-    for &later_index in spine_positions.iter().skip(1).rev() {
-        package.children.remove(later_index);
-    }
-
-    let XMLNode::Element(first_spine) = &mut package.children[first_index] else {
-        return Err(Box::new(SpineError::MissingSpine));
-    };
-    first_spine.children.extend(carried);
-
-    if moved_count > 0 {
-        eprintln!("MERGE: O4: moved {moved_count} itemref(s) into the first spine");
-    }
-
-    write_element(&package)
-}
-
 pub fn validate_spine_issues(
     opf_xml: &str,
 ) -> Result<Vec<(usize, SpineIssue)>, Box<dyn Error>> {
@@ -113,7 +56,7 @@ pub fn validate_spine_issues(
         return Err(Box::new(SpineError::MissingSpine));
     };
 
-    let manifest_ids = manifest_item_ids(&package);
+    let manifest_ids = manifest_items(opf_xml)?;
     let mut seen: HashSet<String> = HashSet::new();
     let mut issues = Vec::new();
 
@@ -129,7 +72,7 @@ pub fn validate_spine_issues(
 
         if idref == NAV_ID {
             issues.push((index, SpineIssue::Nav { idref: idref.clone() }));
-        } else if !manifest_ids.contains(idref) {
+        } else if !manifest_ids.contains_key(idref) {
             issues.push((index, SpineIssue::Dangling { idref: idref.clone() }));
         } else if !seen.insert(idref.clone()) {
             issues.push((index, SpineIssue::Duplicate { idref: idref.clone() }));
@@ -185,6 +128,32 @@ pub fn fix_spine_issues(
     write_element(&package)
 }
 
+pub fn get_idrefs(spine: Element)->(Vec<String>){
+    let mut id_refs=Vec::new();
+    for (index, node) in spine.children.iter().enumerate() {
+        let Some(itemref) = itemref_at(node) else {
+            continue;
+        };
+
+        let Some(idref) = itemref.attributes.get("idref") else {
+            continue;
+        };
+
+        id_refs.push(idref.to_owned());
+    }
+
+    return (id_refs);
+}
+
+pub fn fetch_spine(opf_xml: &str)->Result<Element, Box<dyn error::Error>>{
+    let package = Element::parse(opf_xml.as_bytes())?;
+    let Some(spine) = spine_of(&package) else {
+        return Err(Box::new(SpineError::MissingSpine));
+    };
+
+    Ok(spine.to_owned())
+}
+
 fn itemref_at(node: &XMLNode) -> Option<&Element> {
     match node {
         XMLNode::Element(elem) if elem.name == "itemref" => Some(elem),
@@ -210,23 +179,26 @@ fn child_nodes(node: &XMLNode) -> Vec<&XMLNode> {
     }
 }
 
-fn manifest_item_ids(root: &Element) -> HashSet<String> {
+pub fn manifest_items(opf_xml: &str) -> Result<HashMap<String, String>, Box<dyn error::Error>> {
+    let root= Element::parse(opf_xml.as_bytes())?;
     let Some(manifest) = root.get_child("manifest") else {
-        return HashSet::new();
+        return Err("could not get maifest".into())
     };
 
-    manifest
+    Ok(manifest
         .children
         .iter()
         .filter_map(|node| match node {
             XMLNode::Element(elem) if elem.name == "item" => {
-                elem.attributes.get("id").cloned()
+                let id = elem.attributes.get("id")?;
+                let href = elem.attributes.get("href")?;
+
+                Some((id.clone(), href.clone()))
             }
             _ => None,
         })
-        .collect()
+        .collect())
 }
-
 fn count_itemrefs(opf_xml: &str) -> usize {
     let Ok(package) = Element::parse(opf_xml.as_bytes()) else {
         return 0;

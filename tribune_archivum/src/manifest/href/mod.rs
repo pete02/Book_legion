@@ -17,7 +17,7 @@ use zip::ZipArchive;
 
 use url::Url;
 
-use crate::manifest::href::HrefIssue::{Duplicate, Missing, NotNormalized, Unresolvable};
+use crate::manifest::{self, href::HrefIssue::{Duplicate, Missing, NotNormalized, Unresolvable}};
 
 
 
@@ -115,8 +115,7 @@ pub fn validate_element_hrefs(
     opf_path: &str,
     zip: &mut ZipArchive<File>,
 ) -> Result<Vec<(usize, HrefIssue)>, Box<dyn std::error::Error>> {
-    let root = Element::parse(opf_xml.as_bytes())?;
-    let manifest = root.get_child("manifest").ok_or("no manifest")?;
+    let manifest=fetch_manifest(opf_xml)?;
 
     let mut hrefs = HashSet::new();
     let mut issues = Vec::new();
@@ -148,6 +147,12 @@ pub fn validate_element_hrefs(
     Ok(issues)
 }
 
+
+pub fn fetch_manifest(opf_xml: &str)->Result<Element, Box<dyn error::Error>>{
+    let root = Element::parse(opf_xml.as_bytes())?;
+    let manifest = root.get_child("manifest").ok_or("no manifest")?;
+    Ok(manifest.to_owned())
+}
 
 
 pub fn build_absolute_opf_path(opf_path: &str, href: &str) -> Option<String> {

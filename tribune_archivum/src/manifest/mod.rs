@@ -3,7 +3,7 @@ use zip::ZipArchive;
 use std::error::Error;
 use std::fs::File;
 
-mod href;
+pub mod href;
 mod media_type;
 mod tests;
 
