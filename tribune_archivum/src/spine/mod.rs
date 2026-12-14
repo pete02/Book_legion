@@ -199,6 +199,35 @@ pub fn manifest_items(opf_xml: &str) -> Result<HashMap<String, String>, Box<dyn 
         })
         .collect())
 }
+
+pub fn manifest_items_with_property(
+    opf_xml: &str,
+    property: &str,
+) -> Result<HashMap<String, String>, Box<dyn error::Error>> {
+    let root = Element::parse(opf_xml.as_bytes())?;
+    let manifest = root
+        .get_child("manifest")
+        .ok_or("could not find manifest")?;
+
+    Ok(manifest
+        .children
+        .iter()
+        .filter_map(XMLNode::as_element)
+        .filter(|item| item.name == "item")
+        .filter(|item| {
+            item.attributes
+                .get("properties")
+                .is_some_and(|props| props.split_whitespace().any(|p| p == property))
+        })
+        .filter_map(|item| {
+            let id = item.attributes.get("id")?;
+            let href = item.attributes.get("href")?;
+            Some((id.clone(), href.clone()))
+        })
+        .collect())
+}
+
+
 fn count_itemrefs(opf_xml: &str) -> usize {
     let Ok(package) = Element::parse(opf_xml.as_bytes()) else {
         return 0;
