@@ -5,7 +5,7 @@ use std::{collections::HashSet, error::Error, fs::File, io::Read};
 
 use xmltree::{Element, XMLNode};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC};
-const HREF_ENCODE_SET: &AsciiSet = &NON_ALPHANUMERIC
+pub(crate) const HREF_ENCODE_SET: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'/')
     .remove(b'-')
     .remove(b'.')
@@ -17,7 +17,7 @@ use zip::ZipArchive;
 
 use url::Url;
 
-use crate::manifest::{self, href::HrefIssue::{Duplicate, Missing, NotNormalized, Unresolvable}};
+use crate::manifest::{self, href::HrefIssue::{Duplicate, Missing, NotNormalized, Unresolvable}, fetch_manifest};
 
 
 
@@ -53,9 +53,11 @@ fn normalize_href(
     let href = percent_encoding::percent_decode_str(href).decode_utf8().ok()?.to_string();
 
     let path = build_absolute_opf_path(opf_path, &href)?;
-
-    let index = (0..zip.len()).find(|&i| {
-        zip.name_for_index(i).is_some_and(|name| name.eq_ignore_ascii_case(&path))
+    let index = zip.index_for_name(&path).or_else(|| {
+        (0..zip.len()).find(|&i| {
+            zip.name_for_index(i)
+                .is_some_and(|name| name.eq_ignore_ascii_case(&path))
+        })
     })?;
 
     let entry = zip.name_for_index(index)?;
@@ -147,14 +149,6 @@ pub fn validate_element_hrefs(
     Ok(issues)
 }
 
-
-pub fn fetch_manifest(opf_xml: &str)->Result<Element, Box<dyn error::Error>>{
-    let root = Element::parse(opf_xml.as_bytes())?;
-    let manifest = root.get_child("manifest").ok_or("no manifest")?;
-    Ok(manifest.to_owned())
-}
-
-
 pub fn build_absolute_opf_path(opf_path: &str, href: &str) -> Option<String> {
     if href.starts_with('/') {
         return None;
@@ -198,4 +192,17 @@ fn zip_path_components(path: &str) -> Option<Vec<&str>> {
     let mut parts = Vec::new();
     push_zip_path(&mut parts, path)?;
     Some(parts)
+}
+
+
+pub(crate) fn href_to_path(opf_path: &str, href: &str) -> Option<String> {
+    let href = href.split('#').next()?;
+
+    if href.is_empty() || href.starts_with("//") || Url::parse(href).is_ok() {
+        return None;
+    }
+
+    let href = percent_encoding::percent_decode_str(href).decode_utf8().ok()?;
+
+    build_absolute_opf_path(opf_path, &href)
 }

@@ -1,379 +1,203 @@
-
 use super::*;
 
-use std::{
-    error::Error,
-    fs::File,
-    io::Write,
-};
+use std::{fs::File, io::Write};
 
-use tempfile::TempDir;
 use xmltree::Element;
-use zip::{
-    write::SimpleFileOptions,
-    ZipArchive,
-    ZipWriter,
-};
+use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
-const OPF_PATH: &str = "EPUB/package.opf";
+/// Directory of the original OPF.
+const OPF_DIR: &str = "EPUB/";
 
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\
-    \x00\x00\x00\x0DIHDR\
-    \x00\x00\x00\x01\x00\x00\x00\x01\
-    \x08\x06\x00\x00\x00";
-
-const GIF: &[u8] = b"GIF89a";
-
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0DIHDR";
+const CSS: &[u8] = b"body { margin: 0; }";
+const XHTML: &[u8] = br#"<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body/></html>"#;
 const UNKNOWN: &[u8] = b"unknown file format";
 
-fn create_zip(
-    files: &[(&str, &[u8])],
-) -> Result<(TempDir, ZipArchive<File>), Box<dyn Error>> {
-    let dir = tempfile::tempdir()?;
-    let path = dir.path().join("test.epub");
-
-    let file = File::create(path)?;
-    let mut zip = ZipWriter::new(file);
+fn make_zip(files: &[(&str, &[u8])]) -> ZipArchive<File> {
+    let mut writer = ZipWriter::new(tempfile::tempfile().unwrap());
 
     for (name, content) in files {
-        zip.start_file(*name, SimpleFileOptions::default())?;
-        zip.write_all(content)?;
+        writer.start_file(*name, SimpleFileOptions::default()).unwrap();
+        writer.write_all(content).unwrap();
     }
 
-    zip.finish()?;
-
-    let archive = ZipArchive::new(
-        File::open(dir.path().join("test.epub"))?
-    )?;
-
-    Ok((dir, archive))
+    ZipArchive::new(writer.finish().unwrap()).unwrap()
 }
 
-fn run_fix(
-    xml: &str,
-    files: &[(&str, &[u8])],
-) -> Result<String, Box<dyn Error>> {
-    let (_dir, zip) = create_zip(files)?;
-
-    fix_manifest(xml.to_string(), OPF_PATH, zip)
-}
-
-fn item(
-    id: &str,
-    href: &str,
-    media_type: &str,
-) -> String {
-    format!(
-        r#"<item id="{id}" href="{href}" media-type="{media_type}"/>"#
-    )
+fn item(id: &str, href: &str, media_type: &str) -> String {
+    format!(r#"<item id="{id}" href="{href}" media-type="{media_type}"/>"#)
 }
 
 fn opf(items: &[String]) -> String {
     format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>
-        <package xmlns="http://www.idpf.org/2007/opf">
-            <manifest>{}</manifest>
-        </package>"#,
-        items.join("\n")
+        r#"<package xmlns="http://www.idpf.org/2007/opf"><metadata/><manifest>{}</manifest><spine/></package>"#,
+        items.concat()
     )
 }
 
-fn parse(xml: &str) -> Element {
-    Element::parse(xml.as_bytes()).unwrap()
+/// Each remaining item as "id href media-type", in document order.
+fn entries(xml: &str) -> Vec<String> {
+    let root = Element::parse(xml.as_bytes()).unwrap();
+
+    root.get_child("manifest")
+        .unwrap()
+        .children
+        .iter()
+        .filter_map(|node| node.as_element())
+        .filter(|element| element.name == "item")
+        .map(|element| {
+            ["id", "href", "media-type"]
+                .map(|name| element.attributes[name].as_str())
+                .join(" ")
+        })
+        .collect()
 }
 
-fn manifest(xml: &str) -> &Element {
-    // Use this helper only when inspecting the parsed document
-    unreachable!()
-}
-
-fn assert_same_xml(left: &str, right: &str) {
-    assert_eq!(
-        parse(left),
-        parse(right),
-        "XML documents differ structurally"
-    );
+fn fix(opf_dir: &str, xml: &str, files: &[(&str, &[u8])]) -> String {
+    fix_manifest(xml.to_string(), opf_dir, make_zip(files)).unwrap()
 }
 
 // ------------------------------------------------------------
-// Basic behaviour
+// Relocation to the ZIP root
 // ------------------------------------------------------------
 
 #[test]
-fn valid_manifest_is_unchanged() {
-    let original = opf(&[
-        item("image", "images/image.png", "image/png"),
-        item("animation", "images/animation.gif", "image/gif"),
+fn hrefs_are_rebased_to_zip_root() {
+    let xml = opf(&[
+        item("chapter", "Text/chapter.xhtml", "application/xhtml+xml"),
+        item("style", "style.css", "text/css"),
+        item("image", "images/a.png", "image/png"),
     ]);
-
     let files = &[
-        ("EPUB/images/image.png", PNG),
-        ("EPUB/images/animation.gif", GIF),
+        ("EPUB/Text/chapter.xhtml", XHTML),
+        ("EPUB/style.css", CSS),
+        ("EPUB/images/a.png", PNG),
     ];
-
-    let fixed = run_fix(&original, files).unwrap();
-
-    assert_same_xml(&original, &fixed);
-}
-
-#[test]
-fn empty_manifest_is_valid() {
-    let original = opf(&[]);
-
-    let fixed = run_fix(&original, &[]).unwrap();
-
-    assert_same_xml(&original, &fixed);
-}
-
-// ------------------------------------------------------------
-// HREF validation and repair
-// ------------------------------------------------------------
-
-#[test]
-fn missing_href_is_removed() {
-    let original = opf(&[
-        item("good", "image.png", "image/png"),
-        r#"<item id="missing" media-type="image/png"/>"#.to_string(),
-    ]);
-
-    let files = &[
-        ("EPUB/image.png", PNG),
-    ];
-
-    let fixed = run_fix(&original, files).unwrap();
-
-    assert!(fixed.contains("good"));
-    assert!(!fixed.contains("missing"));
-}
-
-#[test]
-fn unresolvable_href_is_removed() {
-    let original = opf(&[
-        item("good", "image.png", "image/png"),
-        item("missing", "does-not-exist.png", "image/png"),
-    ]);
-
-    let files = &[
-        ("EPUB/image.png", PNG),
-    ];
-
-    let fixed = run_fix(&original, files).unwrap();
-
-    assert!(fixed.contains("good"));
-    assert!(!fixed.contains("missing"));
-}
-
-#[test]
-fn duplicate_href_is_removed() {
-    let original = opf(&[
-        item("first", "image.png", "image/png"),
-        item("second", "image.png", "image/png"),
-    ]);
-
-    let files = &[
-        ("EPUB/image.png", PNG),
-    ];
-
-    let fixed = run_fix(&original, files).unwrap();
-
-    assert!(fixed.contains(r#"id="first""#));
-    assert!(!fixed.contains(r#"id="second""#));
-}
-
-// ------------------------------------------------------------
-// Media type validation and repair
-// ------------------------------------------------------------
-
-#[test]
-fn incorrect_media_type_is_fixed() {
-    let original = opf(&[
-        item("image", "image.png", "image/jpeg"),
-    ]);
-
-    let files = &[
-        ("EPUB/image.png", PNG),
-    ];
-
-    let fixed = run_fix(&original, files).unwrap();
-
-    let root = parse(&fixed);
-    let manifest = root.get_child("manifest").unwrap();
-    let item = manifest.get_child("item").unwrap();
 
     assert_eq!(
-        item.attributes.get("media-type").unwrap(),
-        "image/png"
+        entries(&fix(OPF_DIR, &xml, files)),
+        [
+            "chapter EPUB/Text/chapter.xhtml application/xhtml+xml",
+            "style EPUB/style.css text/css",
+            "image EPUB/images/a.png image/png",
+        ]
     );
 }
 
 #[test]
-fn missing_media_type_is_fixed() {
-    let original = opf(&[
-        r#"<item id="image" href="image.png"/>"#.to_string(),
-    ]);
+fn parent_components_are_resolved_when_rebasing() {
+    let xml = opf(&[item("image", "../images/a.png", "image/png")]);
+    let fixed = fix("EPUB/OPS/", &xml, &[("EPUB/images/a.png", PNG)]);
 
-    let files = &[
-        ("EPUB/image.png", PNG),
-    ];
-
-    let fixed = run_fix(&original, files).unwrap();
-
-    let root = parse(&fixed);
-    let manifest = root.get_child("manifest").unwrap();
-    let item = manifest.get_child("item").unwrap();
-
-    assert_eq!(
-        item.attributes.get("media-type").unwrap(),
-        "image/png"
-    );
+    assert_eq!(entries(&fixed), ["image EPUB/images/a.png image/png"]);
 }
 
 #[test]
-fn unsupported_media_type_is_removed() {
-    let original = opf(&[
-        item("good", "image.png", "image/png"),
-        item("bad", "script.js", "application/javascript"),
-    ]);
+fn rebased_directory_is_percent_encoded() {
+    let xml = opf(&[item("image", "a.png", "image/png")]);
+    let fixed = fix("My Book/", &xml, &[("My Book/a.png", PNG)]);
 
-    let files = &[
-        ("EPUB/image.png", PNG),
-        ("EPUB/script.js", UNKNOWN),
-    ];
+    assert_eq!(entries(&fixed), ["image My%20Book/a.png image/png"]);
+}
 
-    let fixed = run_fix(&original, files).unwrap();
+#[test]
+fn opf_already_at_root_keeps_hrefs() {
+    let xml = opf(&[item("image", "images/a.png", "image/png")]);
+    let fixed = fix("", &xml, &[("images/a.png", PNG)]);
 
-    assert!(fixed.contains("good"));
-    assert!(!fixed.contains("bad"));
+    assert_eq!(entries(&fixed), ["image images/a.png image/png"]);
 }
 
 // ------------------------------------------------------------
 // Combined pipeline
 // ------------------------------------------------------------
 
-#[test]
-fn repairs_href_and_media_type_in_same_manifest() {
-    let original = opf(&[
+fn broken_book() -> (String, [(&'static str, &'static [u8]); 4]) {
+    let xml = opf(&[
         item("good", "good.png", "image/png"),
+        r#"<item id="no_href" media-type="image/png"/>"#.to_string(),
+        item("no_file", "nothing.png", "image/png"),
+        item("duplicate", "./good.png", "image/png"),
+        item("wrong_case", "COVER.png", "image/png"),
         item("wrong_type", "wrong.png", "image/jpeg"),
-        item("missing_file", "missing.png", "image/png"),
-        item("duplicate", "good.png", "image/png"),
-        r#"<item id="missing_href" media-type="image/png"/>"#.to_string(),
         item("unsupported", "script.js", "application/javascript"),
-        item("good_gif", "animation.gif", "image/gif"),
+        item("remote", "https://example.com/a.png", "image/png"),
     ]);
-
-    let files = &[
+    let files = [
         ("EPUB/good.png", PNG),
+        ("EPUB/cover.png", PNG),
         ("EPUB/wrong.png", PNG),
-        ("EPUB/animation.gif", GIF),
         ("EPUB/script.js", UNKNOWN),
     ];
 
-    let fixed = run_fix(&original, files).unwrap();
+    (xml, files)
+}
 
-    // Valid items remain.
-    assert!(fixed.contains(r#"id="good""#));
-    assert!(fixed.contains(r#"id="wrong_type""#));
-    assert!(fixed.contains(r#"id="good_gif""#));
+const REPAIRED: [&str; 3] = [
+    "good EPUB/good.png image/png",
+    "wrong_case EPUB/cover.png image/png",
+    "wrong_type EPUB/wrong.png image/png",
+];
 
-    // Invalid items are removed.
-    assert!(!fixed.contains("missing_file"));
-    assert!(!fixed.contains("duplicate"));
-    assert!(!fixed.contains("missing_href"));
-    assert!(!fixed.contains("unsupported"));
+#[test]
+fn repairs_all_issues_together() {
+    let (xml, files) = broken_book();
 
-    // Incorrect media type is corrected.
-    let root = parse(&fixed);
-    let manifest = root.get_child("manifest").unwrap();
+    assert_eq!(entries(&fix(OPF_DIR, &xml, &files)), REPAIRED);
+}
 
-    let wrong = manifest.children.iter().find_map(|node| {
-        let xmltree::XMLNode::Element(elem) = node else {
-            return None;
-        };
+#[test]
+fn second_run_from_root_changes_nothing() {
+    let (xml, files) = broken_book();
 
-        (elem.attributes.get("id")? == "wrong_type")
-            .then_some(elem)
-    }).unwrap();
+    let first = fix(OPF_DIR, &xml, &files);
+    // The OPF now lives at the root.
+    let second = fix("", &first, &files);
 
-    assert_eq!(
-        wrong.attributes.get("media-type").unwrap(),
-        "image/png"
-    );
+    assert_eq!(entries(&second), REPAIRED);
 }
 
 // ------------------------------------------------------------
-// Idempotency
+// Preservation
 // ------------------------------------------------------------
 
 #[test]
-fn fix_manifest_is_idempotent() {
-    let original = opf(&[
-        item("good", "good.png", "image/png"),
-        item("wrong_type", "wrong.png", "image/jpeg"),
-        item("missing_file", "missing.png", "image/png"),
-        item("duplicate", "good.png", "image/png"),
-        r#"<item id="missing_href" media-type="image/png"/>"#.to_string(),
+fn other_attributes_and_sections_are_preserved() {
+    let xml = opf(&[
+        r#"<item id="cover" href="a.png" media-type="image/jpeg" properties="cover-image"/>"#
+            .to_string(),
     ]);
 
-    let files = &[
-        ("EPUB/good.png", PNG),
-        ("EPUB/wrong.png", PNG),
-    ];
+    let fixed = fix(OPF_DIR, &xml, &[("EPUB/a.png", PNG)]);
+    let root = Element::parse(fixed.as_bytes()).unwrap();
+    let item = root
+        .get_child("manifest")
+        .unwrap()
+        .get_child("item")
+        .unwrap();
 
-    let first = run_fix(&original, files).unwrap();
-    let second = run_fix(&first, files).unwrap();
-
-    assert_same_xml(&first, &second);
+    assert_eq!(item.attributes["properties"], "cover-image");
+    assert!(root.get_child("metadata").is_some());
+    assert!(root.get_child("spine").is_some());
 }
 
 #[test]
-fn fix_manifest_preserves_valid_items_after_multiple_removals() {
-    let original = opf(&[
-        item("bad1", "missing1.png", "image/png"),
-        item("good1", "good1.png", "image/png"),
-        item("bad2", "missing2.png", "image/png"),
-        item("good2", "good2.png", "image/png"),
-        item("bad3", "missing3.png", "image/png"),
-        item("good3", "good3.png", "image/png"),
-    ]);
+fn empty_manifest_is_valid() {
+    let fixed = fix(OPF_DIR, &opf(&[]), &[]);
 
-    let files = &[
-        ("EPUB/good1.png", PNG),
-        ("EPUB/good2.png", PNG),
-        ("EPUB/good3.png", PNG),
-    ];
-
-    let fixed = run_fix(&original, files).unwrap();
-
-    assert!(fixed.contains("good1"));
-    assert!(fixed.contains("good2"));
-    assert!(fixed.contains("good3"));
-
-    assert!(!fixed.contains("bad1"));
-    assert!(!fixed.contains("bad2"));
-    assert!(!fixed.contains("bad3"));
+    assert!(entries(&fixed).is_empty());
 }
 
 // ------------------------------------------------------------
-// Error handling
+// Errors
 // ------------------------------------------------------------
 
 #[test]
-fn invalid_xml_returns_error() {
-    let result = run_fix(
-        "<package><manifest>",
-        &[],
-    );
+fn invalid_input_returns_error() {
+    for xml in ["<package><manifest>", "<package/>"] {
+        let result = fix_manifest(xml.to_string(), OPF_DIR, make_zip(&[]));
 
-    assert!(result.is_err());
-}
-
-#[test]
-fn missing_manifest_returns_error() {
-    let result = run_fix(
-        r#"<package xmlns="http://www.idpf.org/2007/opf"/>"#,
-        &[],
-    );
-
-    assert!(result.is_err());
+        assert!(result.is_err(), "xml: {xml}");
+    }
 }

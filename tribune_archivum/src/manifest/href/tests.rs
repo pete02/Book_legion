@@ -548,4 +548,81 @@ mod tests {
             assert_eq!(normalize(href, &[entry]), normalized(entry, href));
         }
     }
+        // ---------------------------------------------------------
+    // OPF at the ZIP root
+    // ---------------------------------------------------------
+
+    #[test]
+    fn resolves_hrefs_from_zip_root() {
+        let mut zip = make_zip(&[("Text/chapter.xhtml", b"content")]);
+
+        assert_eq!(
+            normalize_href("", "./Text/chapter.xhtml", &mut zip),
+            normalized("Text/chapter.xhtml", "Text/chapter.xhtml"),
+        );
+    }
+
+    #[test]
+    fn rejects_parent_component_from_zip_root() {
+        let mut zip = make_zip(&[("chapter.xhtml", b"content")]);
+
+        assert_eq!(normalize_href("", "../chapter.xhtml", &mut zip), None);
+    }
+
+    // ---------------------------------------------------------
+    // Matching
+    // ---------------------------------------------------------
+
+    #[test]
+    fn prefers_exact_case_match() {
+        // The wrong-case entry comes first, so "first match" would fail.
+        let entries = ["OEBPS/Chapter.xhtml", "OEBPS/chapter.xhtml"];
+
+        assert_eq!(
+            normalize("chapter.xhtml", &entries),
+            normalized("OEBPS/chapter.xhtml", "chapter.xhtml"),
+        );
+    }
+
+    #[test]
+    fn rejects_hrefs_that_name_no_file() {
+        for href in ["", "#top", ".", "images", "images/"] {
+            assert_eq!(
+                normalize(href, &["OEBPS/images/a.png"]),
+                None,
+                "href: {href:?}",
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_absolute_paths() {
+        let entries = ["chapter.xhtml", "OEBPS/chapter.xhtml"];
+
+        assert_eq!(normalize("/chapter.xhtml", &entries), None);
+    }
+
+    // ---------------------------------------------------------
+    // Encoding
+    // ---------------------------------------------------------
+
+    #[test]
+    fn encodes_non_ascii_hrefs() {
+        for href in ["é.xhtml", "%C3%A9.xhtml"] {
+            assert_eq!(
+                normalize(href, &["OEBPS/é.xhtml"]),
+                normalized("OEBPS/é.xhtml", "%C3%A9.xhtml"),
+                "href: {href}",
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_bad_percent_sequences_without_panicking() {
+        for href in ["%", "%zz.xhtml", "%FF.xhtml"] {
+            assert_eq!(normalize(href, &[]), None, "href: {href}");
+        }
+    }
 }
+
+

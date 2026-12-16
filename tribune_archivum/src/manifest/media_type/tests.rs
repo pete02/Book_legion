@@ -2,7 +2,6 @@
 use super::*;
 use std::fs::File;
 use std::io::Write;
-use std::path::Path;
 use tempfile::TempDir;
 use zip::{write::SimpleFileOptions, ZipWriter};
 
@@ -361,4 +360,142 @@ fn removing_multiple_items_does_not_shift_indices() {
     assert!(!fixed.contains("unknown2"));
 
     assert!(validate(&fixed, files).unwrap().is_empty());
+}
+
+
+// ------------------------------------------------------------
+// Text formats (no magic bytes)
+// ------------------------------------------------------------
+
+const XHTML: &[u8] = br#"<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body/></html>"#;
+
+const CSS: &[u8] = b"body { margin: 0; }";
+
+const SVG: &[u8] = br#"<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>"#;
+
+#[test]
+fn valid_text_formats_have_no_issues() {
+    let cases = [
+        ("chapter.xhtml", "application/xhtml+xml", XHTML),
+        ("style.css", "text/css", CSS),  
+        ("image.svg", "image/svg+xml", SVG),
+    ];
+
+    for (href, media_type, content) in cases {
+        let entry = format!("EPUB/{href}");
+        let xml = opf(&[opf_item(href, media_type)]);
+
+        let issues = validate(&xml, &[(entry.as_str(), content)]).unwrap();
+
+        assert!(issues.is_empty(), "href: {href}");
+    }
+}
+
+// ------------------------------------------------------------
+// Href resolution
+// ------------------------------------------------------------
+
+#[test]
+fn resolves_canonical_hrefs() {
+    let cases = [
+        ("Chapter%20One.png", "EPUB/Chapter One.png"),
+        ("a%23b.png", "EPUB/a#b.png"),
+        ("../Images/a.png", "Images/a.png"),
+    ];
+
+    for (href, entry) in cases {
+        let xml = opf(&[opf_item(href, "image/png")]);
+
+        let issues = validate(&xml, &[(entry, PNG)]).unwrap();
+
+        assert!(issues.is_empty(), "href: {href}");
+    }
+}
+
+// ------------------------------------------------------------
+// Edge cases
+// ------------------------------------------------------------
+
+#[test]
+fn missing_media_type_is_added() {
+    let xml = opf(&[r#"<item id="a" href="image.png"/>"#.to_string()]);
+    let files = &[("EPUB/image.png", PNG)];
+
+    let issues = validate(&xml, files).unwrap();
+    assert_eq!(issues.len(), 1);
+
+    let fixed = fix_element_types(&xml, issues).unwrap();
+
+    assert!(fixed.contains(r#"media-type="image/png""#));
+    assert!(validate(&fixed, files).unwrap().is_empty());
+}
+
+#[test]
+fn empty_file_is_detected() {
+    let xml = opf(&[opf_item("image.png", "image/png")]);
+
+    let issues = validate(&xml, &[("EPUB/image.png", b"")]).unwrap();
+
+    assert!(matches!(issues.as_slice(), [(0, MediaError::NoExtensionFound)]));
+}
+
+#[test]
+fn issue_index_counts_other_elements() {
+    let xml = opf(&[
+        "<other/>".to_string(),
+        opf_item("image.png", "image/jpeg"),
+    ]);
+    let files = &[("EPUB/image.png", PNG)];
+
+    let issues = validate(&xml, files).unwrap();
+    assert!(matches!(issues.as_slice(), [(1, MediaError::FalseExt { .. })]));
+
+    let fixed = fix_element_types(&xml, issues).unwrap();
+    assert!(validate(&fixed, files).unwrap().is_empty());
+}
+
+#[test]
+fn type_fix_keeps_other_attributes() {
+    let xml = opf(&[
+        r#"<item id="a" href="image.png" media-type="image/jpeg" properties="cover-image"/>"#
+            .to_string(),
+    ]);
+
+    let issues = validate(&xml, &[("EPUB/image.png", PNG)]).unwrap();
+    let fixed = fix_element_types(&xml, issues).unwrap();
+
+    for expected in [
+        r#"id="a""#,
+        r#"href="image.png""#,
+        r#"properties="cover-image""#,
+        r#"media-type="image/png""#,
+    ] {
+        assert!(fixed.contains(expected), "lost {expected}: {fixed}");
+    }
+}
+
+// ------------------------------------------------------------
+// Errors
+// ------------------------------------------------------------
+
+#[test]
+fn invalid_input_returns_error() {
+    for xml in ["<package>", "<package/>"] {
+        assert!(validate(xml, &[]).is_err(), "validate: {xml}");
+        assert!(fix_element_types(xml, vec![]).is_err(), "fix: {xml}");
+    }
+}
+
+#[test]
+fn bad_issue_index_returns_error() {
+    for items in ["<item/>", "text<item/>"] {
+        let xml = format!("<package><manifest>{items}</manifest></package>");
+        let index = if items.starts_with("text") { 0 } else { 1 };
+
+        let result = fix_element_types(&xml, vec![(index, MediaError::NoExtensionFound)]);
+
+        assert!(result.is_err(), "items: {items}");
+    }
 }

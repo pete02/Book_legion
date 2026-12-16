@@ -85,15 +85,12 @@ pub fn validate_allowed_media_type(
             continue;
         };
 
-        let mut file = match zip.by_path(href.as_str()) {
-            Ok(file) => file,
-            Err(_) => return Err(format!("File is missing: {href}").into()),
-        };
+        let mut content = Vec::new();
+        zip.by_name(&href)
+            .map_err(|_| format!("File is missing: {href}"))?
+            .read_to_end(&mut content)?;
 
-        let mut buffer = [0u8; 8192];
-        file.read(&mut buffer)?;
-
-        let detected = sniff_media_type(&buffer);
+        let detected = detect_media_type(&href, &content);
 
 
         let Some(media_type) = detected else {
@@ -128,12 +125,40 @@ pub fn validate_allowed_media_type(
     Ok(issues)
 }
 
-
-fn get_full_href(elem: &Element, opf_path: &str)->Option<String>{
-    let href = elem.attributes.get("href")?;
-    href::build_absolute_opf_path(opf_path, href)
+fn get_full_href(elem: &Element, opf_path: &str) -> Option<String> {
+    href::href_to_path(opf_path, elem.attributes.get("href")?)
 }
 
+fn detect_media_type(path: &str, content: &[u8]) -> Option<&'static str> {
+    sniff_media_type(content).or_else(|| text_media_type_from_extension(path, content))
+}
+
+fn text_media_type_from_extension(path: &str, content: &[u8]) -> Option<&'static str> {
+    let text = std::str::from_utf8(content).ok()?;
+
+    if text.is_empty() || text.contains('\0') {
+        return None;
+    }
+
+    media_type_from_extension(path).filter(|media_type| {
+        matches!(*media_type, "application/xhtml+xml" | "text/css" | "image/svg+xml")
+    })
+}
+
+fn text_media_type(path: &str, data: &[u8]) -> Option<&'static str> {
+    let text = std::str::from_utf8(data).ok()?;
+
+    if text.is_empty() || text.contains('\0') {
+        return None;
+    }
+
+    match path.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
+        "xhtml" => Some("application/xhtml+xml"),
+        "css" => Some("text/css"),
+        "svg" => Some("image/svg+xml"),
+        _ => None,
+    }
+}
 
 fn resolve_media_type(
     href: &str,
