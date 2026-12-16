@@ -73,7 +73,7 @@ Note: the OPF may live anywhere in the zip, since moving it would require rewrit
 | S5 | The nav item is **not** in the spine. | FIX (remove from the spine) |
 
 **The spine is the chapter list.** The reader's "chapter N" is spine item N. Chapter indices and cursors never depend on the nav document.
-### 2.5 Navigation (N)
+### 2.5 Navigation (N) Done
 
 Nav is used **only for titles and the table-of-contents UI**. It never determines chapter order or count.
 
@@ -84,7 +84,7 @@ Nav is used **only for titles and the table-of-contents UI**. It never determine
 
 | ID | Requirement | On violation |
 |---|---|---|
-| N1 | Exactly one manifest item has `id="nav"`, `properties="nav"` and `media-type="application/xhtml+xml"`. | FIX (rename or create; resolve ID collisions and update references) |
+| N1 | Exactly one manifest item has `properties="nav"` and `media-type="application/xhtml+xml"`. | FIX (rename or create; resolve ID collisions and update references) |
 | N7 | No NCX manifest item . | FIX (strip after TOC source selection) |
 | N2 | The nav file is well-formed XML with exactly one `<nav>`, of `epub:type="toc"`. | FIX (rebuild; drop other navs) |
 | N4 | Every `href` is relative to the nav file and targets a spine item. | FIX (drop the entry, promote its children) |
@@ -98,7 +98,7 @@ Nav is used **only for titles and the table-of-contents UI**. It never determine
 
 
 
-### 2.6 Cover (V)
+### 2.6 Cover (V) done
 
 | ID | Requirement | On violation |
 |---|---|---|

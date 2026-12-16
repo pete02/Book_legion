@@ -17,7 +17,7 @@ use zip::ZipArchive;
 
 use url::Url;
 
-use crate::manifest::{self, href::HrefIssue::{Duplicate, Missing, NotNormalized, Unresolvable}, fetch_manifest};
+use crate::manifest::{ href::HrefIssue::{Duplicate, Missing, NotNormalized, Unresolvable}, fetch_manifest};
 
 
 
