@@ -2,6 +2,7 @@
 mod manifest;
 mod spine;
 mod nav;
+mod helpers;
 
 fn main() {
 

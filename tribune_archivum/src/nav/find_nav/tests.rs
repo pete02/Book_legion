@@ -3,7 +3,7 @@ use std::io::{Seek, Write};
 
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-use crate::nav::find_nav::{find_nav_href, fix_incorrect_nav, nav_ref};
+use crate::nav::find_nav::{find_nav_href, fix_incorrect_nav, NavRef};
 
 const NAV_DOC: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
@@ -77,20 +77,20 @@ fn create_item(href: &str, properties: &str) -> String {
     )
 }
 
-fn find(create_items: &str, entries: &[(&str, &[u8])]) -> nav_ref {
+fn find(create_items: &str, entries: &[(&str, &[u8])]) -> NavRef {
     find_nav_href(&opf_with_manifest(create_items), &mut make_zip(entries)).unwrap()
 }
 
-fn correct(href: &str) -> nav_ref {
-    nav_ref::CorrectNav(href.to_string())
+fn correct(href: &str) -> NavRef {
+    NavRef::CorrectNav(href.to_string())
 }
 
-fn incorrect(href: &str) -> nav_ref {
-    nav_ref::IncorrectNav(href.to_string())
+fn incorrect(href: &str) -> NavRef {
+    NavRef::IncorrectNav(href.to_string())
 }
 
-fn ncx(href: &str) -> nav_ref {
-    nav_ref::Ncx(href.to_string())
+fn ncx(href: &str) -> NavRef {
+    NavRef::Ncx(href.to_string())
 }
 
 mod finding_nothing {
@@ -100,21 +100,21 @@ mod finding_nothing {
     fn empty_opf_returns_none() {
         let found = find_nav_href("", &mut make_zip(&[])).unwrap();
 
-        assert_eq!(found, nav_ref::None);
+        assert_eq!(found, NavRef::None);
     }
 
     #[test]
     fn opf_with_no_nav_returns_none() {
         let found = find(&create_item("chapter_0.xhtml", ""), &[("chapter_0.xhtml", b"test")]);
 
-        assert_eq!(found, nav_ref::None);
+        assert_eq!(found, NavRef::None);
     }
 
     #[test]
     fn malformed_nav_is_none() {
         let found = find(&create_item("nav.xhtml", "nav"), &[("nav.xhtml", b"test")]);
 
-        assert_eq!(found, nav_ref::None);
+        assert_eq!(found, NavRef::None);
     }
 
     #[test]
@@ -124,7 +124,7 @@ mod finding_nothing {
             &[("nav.xhtml", LANDMARKS_ONLY.as_bytes())],
         );
 
-        assert_eq!(found, nav_ref::None);
+        assert_eq!(found, NavRef::None);
     }
 
     #[test]
@@ -134,21 +134,21 @@ mod finding_nothing {
             &[("other.xhtml", NAV_DOC.as_bytes())],
         );
 
-        assert_eq!(found, nav_ref::None);
+        assert_eq!(found, NavRef::None);
     }
 
     #[test]
     fn ncx_missing_from_zip_is_none() {
         let found = find(NCX_ITEM, &[("other.xhtml", NCX_DOC.as_bytes())]);
 
-        assert_eq!(found, nav_ref::None);
+        assert_eq!(found, NavRef::None);
     }
 
     #[test]
     fn ncx_with_malformed_xml() {
         let found = find(NCX_ITEM, &[("toc.ncx", b"test")]);
 
-        assert_eq!(found, nav_ref::None);
+        assert_eq!(found, NavRef::None);
     }
 }
 
@@ -283,10 +283,10 @@ mod finding_ncx {
 mod fixing_nav {
     use super::*;
 
-    fn assert_unchanged(error: nav_ref) {
+    fn assert_unchanged(error: NavRef) {
         let opf = opf_with_manifest(&create_item("nav.xhtml", "nav"));
 
-        assert_eq!(fix_incorrect_nav(&opf, error).unwrap(), opf);
+        assert_eq!(fix_incorrect_nav(&opf, &error).unwrap(), opf);
     }
 
     #[test]
@@ -301,12 +301,12 @@ mod fixing_nav {
 
     #[test]
     fn none_does_nothing() {
-        assert_unchanged(nav_ref::None);
+        assert_unchanged(NavRef::None);
     }
 
     #[test]
     fn malformed_opf_returns_error() {
-        assert!(fix_incorrect_nav("incorrect", incorrect("bla")).is_err());
+        assert!(fix_incorrect_nav("incorrect", &incorrect("bla")).is_err());
     }
 
     #[test]
@@ -315,7 +315,7 @@ mod fixing_nav {
             r#"<item id="contents" href="contents.xhtml" media-type="application/xhtml+xml"/>"#,
         );
 
-        let fixed = fix_incorrect_nav(&opf, incorrect("contents.xhtml")).unwrap();
+        let fixed = fix_incorrect_nav(&opf, &incorrect("contents.xhtml")).unwrap();
 
         assert!(fixed.contains(r#"properties="nav""#), "opf: {fixed}");
     }

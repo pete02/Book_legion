@@ -87,12 +87,15 @@ Nav is used **only for titles and the table-of-contents UI**. It never determine
 | N1 | Exactly one manifest item has `id="nav"`, `properties="nav"` and `media-type="application/xhtml+xml"`. | FIX (rename or create; resolve ID collisions and update references) |
 | N7 | No NCX manifest item . | FIX (strip after TOC source selection) |
 | N2 | The nav file is well-formed XML with exactly one `<nav>`, of `epub:type="toc"`. | FIX (rebuild; drop other navs) |
-
-| N3 | The toc nav contains a single `<ol>` of `<li><a href>` entries, each optionally with a nested `<ol>`. | FIX (convert spans, flatten odd structures) |
 | N4 | Every `href` is relative to the nav file and targets a spine item. | FIX (drop the entry, promote its children) |
 | N5 | Every label is non-empty after trimming. | FIX (first heading of target, else `Chapter N`) |
 
 | N6 | Nav has at least one entry. Checked after N5. | FIX (synthesize from spine, labels as in N6) |
+
+
+| N3 | The toc nav contains a single `<ol>` of `<li><a href>` entries, each optionally with a nested `<ol>`. | FIX (flatten odd structures) |
+
+
 
 
 ### 2.6 Cover (V)

@@ -4,13 +4,13 @@ use roxmltree::{Document, ParsingOptions};
 use xmltree::{Element, XMLNode};
 use zip::ZipArchive;
 
-use crate::{manifest::{self, fetch_manifest}, nav::find_nav::nav_ref::{IncorrectNav, None}, spine::{manifest_items, manifest_items_with_property}};
+use crate::{helpers::get_element_as_string, manifest::{self, fetch_manifest}, nav::find_nav::NavRef::{IncorrectNav, None}, spine::{manifest_items, manifest_items_with_property}};
 
 
 mod tests;
 
 #[derive(PartialEq, Debug)]
-enum nav_ref{
+pub enum NavRef{
     None,
     CorrectNav(String),
     IncorrectNav(String),
@@ -18,7 +18,7 @@ enum nav_ref{
 }
 
 
-pub fn fix_incorrect_nav(opf: &str, error: nav_ref)->Result<String, Box<dyn error::Error>>{
+pub fn fix_incorrect_nav(opf: &str, error: &NavRef)->Result<String, Box<dyn error::Error>>{
     match error {
         IncorrectNav(href)=>{
             let mut root = Element::parse(opf.as_bytes())?;
@@ -28,10 +28,8 @@ pub fn fix_incorrect_nav(opf: &str, error: nav_ref)->Result<String, Box<dyn erro
             }else{
                 return Err("child not found".into());
             }
-            let mut output = Vec::new();
-            root.write(&mut output)?;
-
-            Ok(String::from_utf8(output)?)
+            let text=get_element_as_string(&root)?;
+            Ok(text)
         }
         _ => Ok(opf.to_string())
     }
@@ -39,7 +37,7 @@ pub fn fix_incorrect_nav(opf: &str, error: nav_ref)->Result<String, Box<dyn erro
 }
 
 
-pub fn find_nav_href(opf: &str, zip: &mut ZipArchive<File>)->Result<nav_ref, Box<dyn error::Error>>{
+pub fn find_nav_href(opf: &str, zip: &mut ZipArchive<File>)->Result<NavRef, Box<dyn error::Error>>{
     let property_items=manifest_items_with_property(opf, "nav").unwrap_or(HashMap::new());
     let navs=property_items.values().collect::<Vec<&String>>();
     let manifest_items=manifest_items(opf).unwrap_or(HashMap::new());
@@ -48,7 +46,7 @@ pub fn find_nav_href(opf: &str, zip: &mut ZipArchive<File>)->Result<nav_ref, Box
         let path = percent_encoding::percent_decode_str(navs[0]).decode_utf8()?;
 
         if !zip.index_for_name(&path).is_none() {
-            let res= verify_nav_ref(navs[0], zip, true);
+            let res= verify_NavRef(navs[0], zip, true);
             if res.is_ok(){
                 return res
             }
@@ -56,7 +54,7 @@ pub fn find_nav_href(opf: &str, zip: &mut ZipArchive<File>)->Result<nav_ref, Box
     }
 
     if let Some(nav)=manifest_items.get("nav"){
-        let res= verify_nav_ref(nav, zip, false);
+        let res= verify_NavRef(nav, zip, false);
         if res.is_ok(){
             return res
         }
@@ -71,9 +69,9 @@ pub fn find_nav_href(opf: &str, zip: &mut ZipArchive<File>)->Result<nav_ref, Box
         let mut text= String::new();
         file.unwrap().read_to_string(&mut text)?;
         if check_well_formed(&text).is_err(){
-            return Ok(nav_ref::None);
+            return Ok(NavRef::None);
         }
-        return Ok(nav_ref::Ncx(ncx.to_owned()))
+        return Ok(NavRef::Ncx(ncx.to_owned()))
     }
 
     check_files(manifest_items, opf, zip)
@@ -91,7 +89,7 @@ fn child_by_attr_mut<'a>(
         .find(|e| e.attributes.get(attr).map(String::as_str) == Some(value))
 }
 
-fn check_well_formed(xml: &str) -> Result<(), roxmltree::Error> {
+pub(crate) fn check_well_formed(xml: &str) -> Result<(), roxmltree::Error> {
     let options = ParsingOptions {
         allow_dtd: true, // nav.xhtml usually has <!DOCTYPE html>
         ..Default::default()
@@ -101,7 +99,7 @@ fn check_well_formed(xml: &str) -> Result<(), roxmltree::Error> {
 }
 
 
-fn verify_nav_ref(nav: &str, zip: &mut ZipArchive<File>, had_property: bool)->Result<nav_ref, Box< dyn error::Error>>{
+fn verify_NavRef(nav: &str, zip: &mut ZipArchive<File>, had_property: bool)->Result<NavRef, Box< dyn error::Error>>{
     let path = percent_encoding::percent_decode_str(nav).decode_utf8()?;
     let Ok(mut file)=zip.by_name(&path) else{
         return Err("not ok".into());
@@ -115,9 +113,9 @@ fn verify_nav_ref(nav: &str, zip: &mut ZipArchive<File>, had_property: bool)->Re
     
     if check_well_formed(&text).is_ok(){
         if had_property{
-            return Ok(nav_ref::CorrectNav(nav.to_owned()))
+            return Ok(NavRef::CorrectNav(nav.to_owned()))
         }else {
-            return Ok(nav_ref::IncorrectNav(nav.to_owned()))
+            return Ok(NavRef::IncorrectNav(nav.to_owned()))
         }
     }else{
         return Err("not ok".into());
@@ -125,7 +123,7 @@ fn verify_nav_ref(nav: &str, zip: &mut ZipArchive<File>, had_property: bool)->Re
 }
 
 
-fn check_files(manifest_items: HashMap<String, String>, opf: &str, zip: &mut ZipArchive<File>)->Result<nav_ref, Box< dyn error::Error>>{
+fn check_files(manifest_items: HashMap<String, String>, opf: &str, zip: &mut ZipArchive<File>)->Result<NavRef, Box< dyn error::Error>>{
     for (id,href) in manifest_items{
         let Ok(mut file) =zip.by_path(&href) else {continue;};
         let mut text= String::new();
@@ -137,13 +135,13 @@ fn check_files(manifest_items: HashMap<String, String>, opf: &str, zip: &mut Zip
         }
 
         if text.contains("epub:type=\"toc\""){
-            return Ok(nav_ref::IncorrectNav(href))
+            return Ok(NavRef::IncorrectNav(href))
         }
 
         if text.contains("ncx") && href.contains("ncx") && opf.contains("application/x-dtbncx+xm"){
-            return Ok(nav_ref::Ncx(href.to_string()));
+            return Ok(NavRef::Ncx(href.to_string()));
         }
     }
 
-    return Ok(nav_ref::None);
+    return Ok(NavRef::None);
 }
