@@ -6,33 +6,13 @@ use tempfile::TempDir;
 use zip::{write::SimpleFileOptions, ZipWriter};
 
 const OPF_PATH: &str = "EPUB/";
-
-fn create_epub(
-    files: &[(&str, &[u8])],
-) -> Result<(TempDir, ZipArchive<File>), Box<dyn Error>> {
-    let dir = tempfile::tempdir()?;
-    let path = dir.path().join("test.epub");
-
-    let file = File::create(&path)?;
-    let mut zip = ZipWriter::new(file);
-
-    for (name, content) in files {
-        zip.start_file(*name, SimpleFileOptions::default())?;
-        zip.write_all(content)?;
-    }
-
-    zip.finish()?;
-
-    let archive = ZipArchive::new(File::open(&path)?)?;
-
-    Ok((dir, archive))
-}
+use crate::helpers::test_helpers::make_zip;
 
 fn validate(
     opf: &str,
     files: &[(&str, &[u8])],
 ) -> Result<Vec<(usize, MediaError)>, Box<dyn Error>> {
-    let (_dir, mut zip) = create_epub(files)?;
+    let mut zip = make_zip(files);
 
     validate_allowed_media_type(opf, OPF_PATH, &mut zip)
 }

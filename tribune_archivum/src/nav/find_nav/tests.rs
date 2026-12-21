@@ -5,6 +5,9 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::nav::find_nav::{find_nav_href, fix_incorrect_nav, NavRef};
 
+
+use crate::helpers::test_helpers::make_zip;
+
 const NAV_DOC: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
@@ -30,23 +33,6 @@ const NCX_DOC: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 
 const NCX_ITEM: &str =
     r#"<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>"#;
-
-pub fn make_zip(entries: &[(&str, &[u8])]) -> ZipArchive<File> {
-    let file = tempfile::tempfile().unwrap();
-    let mut writer = ZipWriter::new(file);
-
-    for (name, content) in entries {
-        writer
-            .start_file(*name, SimpleFileOptions::default())
-            .unwrap();
-        writer.write_all(content).unwrap();
-    }
-
-    let mut file = writer.finish().unwrap();
-    file.seek(SeekFrom::Start(0)).unwrap();
-
-    ZipArchive::new(file).unwrap()
-}
 
 fn opf_with_manifest(create_items: &str) -> String {
     format!(

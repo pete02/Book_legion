@@ -3,7 +3,7 @@ use std::{fs::File, io::{Seek, SeekFrom, Write}};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 use crate::nav::verify::{ValidationErrors, verify};
-
+use crate::helpers::test_helpers::make_zip;
 
 const NAV_DOC: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
@@ -30,23 +30,6 @@ const VALID_FILE:&str =r#"<?xml version='1.0' encoding='utf-8'?>
     <div id="filepos7938" class="calibre1"><a class="calibre6"></a><a id="filepos7943" class="calibre6"></a><p class="calibre10"><span class="calibre16"><span class="bold">Acknowledgments</span></span></p><p class="calibre4">This book really wouldn’t have happened without Kristin, Devi, and Francesca. No, really, you’d be reading a big fat collection of blank pages right now. Thanks, ladies, I owe you all wine and cheese! Lots of cheese. And a million hugs to J. Daniel Sawyer, who was more helpful, more often, than he realized. </p><div class="calibre1"></div><div class="mbppagebreak" id="calibre_pb_4"></div></div></body>
     </html>
         "#;
-
-pub fn make_zip(entries: &[(&str, &[u8])]) -> ZipArchive<File> {
-    let file = tempfile::tempfile().unwrap();
-    let mut writer = ZipWriter::new(file);
-
-    for (name, content) in entries {
-        writer
-            .start_file(*name, SimpleFileOptions::default())
-            .unwrap();
-        writer.write_all(content).unwrap();
-    }
-
-    let mut file = writer.finish().unwrap();
-    file.seek(SeekFrom::Start(0)).unwrap();
-
-    ZipArchive::new(file).unwrap()
-}
 mod verify_nav_structure{
     use xmltree::Element;
     use super::*;

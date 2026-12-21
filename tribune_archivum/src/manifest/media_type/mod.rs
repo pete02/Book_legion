@@ -125,8 +125,10 @@ pub fn validate_allowed_media_type(
     Ok(issues)
 }
 
+use crate::helpers;
+
 fn get_full_href(elem: &Element, opf_path: &str) -> Option<String> {
-    href::href_to_path(opf_path, elem.attributes.get("href")?)
+    helpers::href_to_path(opf_path, elem.attributes.get("href")?)
 }
 
 fn detect_media_type(path: &str, content: &[u8]) -> Option<&'static str> {

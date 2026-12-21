@@ -8,6 +8,7 @@ use xmltree::{Element, XMLNode};
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
 use crate::cover::validate_cover;
+use crate::helpers::test_helpers::make_zip;
 
 // ---------- fixtures ----------
 
@@ -67,17 +68,6 @@ fn item(id: &str, href: &str, media_type: &str, properties: &str) -> String {
         format!(r#" properties="{properties}""#)
     };
     format!(r#"<item id="{id}" href="{href}" media-type="{media_type}"{properties}/>"#)
-}
-
-fn make_zip(entries: &[(&str, &[u8])]) -> ZipArchive<File> {
-    let mut writer = ZipWriter::new(tempfile::tempfile().unwrap());
-    for (name, content) in entries {
-        writer.start_file(*name, SimpleFileOptions::default()).unwrap();
-        writer.write_all(content).unwrap();
-    }
-    let mut file = writer.finish().unwrap();
-    file.seek(SeekFrom::Start(0)).unwrap();
-    ZipArchive::new(file).unwrap()
 }
 
 fn finish(writer: ZipWriter<File>) -> ZipArchive<File> {

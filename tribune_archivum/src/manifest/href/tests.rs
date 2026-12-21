@@ -12,7 +12,7 @@ mod tests {
 
     const OPF_DIR: &str = "OEBPS";
 
-    
+    use crate::helpers::test_helpers::make_zip;
 
     fn verify(items: &str, entry_names: &[&str]) -> Vec<(usize, HrefIssue)> {
         let entries: Vec<(&str, &[u8])> = entry_names
@@ -42,24 +42,6 @@ mod tests {
     pub fn manifest(items: &str) -> String {
         format!("<package><manifest>{items}</manifest></package>")
     }
-
-    pub fn make_zip(entries: &[(&str, &[u8])]) -> ZipArchive<File> {
-        let file = tempfile::tempfile().unwrap();
-        let mut writer = ZipWriter::new(file);
-
-        for (name, content) in entries {
-            writer
-                .start_file(*name, SimpleFileOptions::default())
-                .unwrap();
-            writer.write_all(content).unwrap();
-        }
-
-        let mut file = writer.finish().unwrap();
-        file.seek(SeekFrom::Start(0)).unwrap();
-
-        ZipArchive::new(file).unwrap()
-    }
-
     
     pub fn parse_items(xml: &str) -> Vec<Element> {
         let root = Element::parse(xml.as_bytes()).unwrap();

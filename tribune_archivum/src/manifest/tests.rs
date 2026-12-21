@@ -14,16 +14,7 @@ const XHTML: &[u8] = br#"<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body/></html>"#;
 const UNKNOWN: &[u8] = b"unknown file format";
 
-fn make_zip(files: &[(&str, &[u8])]) -> ZipArchive<File> {
-    let mut writer = ZipWriter::new(tempfile::tempfile().unwrap());
-
-    for (name, content) in files {
-        writer.start_file(*name, SimpleFileOptions::default()).unwrap();
-        writer.write_all(content).unwrap();
-    }
-
-    ZipArchive::new(writer.finish().unwrap()).unwrap()
-}
+use crate::helpers::test_helpers::make_zip;
 
 fn item(id: &str, href: &str, media_type: &str) -> String {
     format!(r#"<item id="{id}" href="{href}" media-type="{media_type}"/>"#)

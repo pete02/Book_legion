@@ -32,6 +32,8 @@ fn parent_dir(path: &str) -> &str {
     path.rfind('/').map_or("", |slash| &path[..=slash])
 }
 
+use crate::helpers;
+
 /// Rewrites hrefs relative to `opf_dir` as relative to the ZIP root.
 fn rebase_hrefs(xml: &str, opf_dir: &str) -> Result<String, Box<dyn Error>> {
     let mut root = Element::parse(xml.as_bytes())?;
@@ -45,7 +47,7 @@ fn rebase_hrefs(xml: &str, opf_dir: &str) -> Result<String, Box<dyn Error>> {
             continue;
         };
 
-        let path = href::href_to_path(opf_dir, href)
+        let path = helpers::href_to_path(opf_dir, href)
             .ok_or_else(|| format!("cannot rebase href: {href}"))?;
         *href = percent_encoding::utf8_percent_encode(&path, href::HREF_ENCODE_SET).to_string();
     }
