@@ -34,6 +34,12 @@ impl Extraction {
     pub fn get(&self, field: Field) -> Option<&str> {
         self.values.get(&field).map(String::as_str)
     }
+    pub fn get_string(&self, field: Field)-> String{
+        match self.get(field) {
+            Some(s)=>s.to_owned(),
+            None=> "".to_owned()
+        }
+    }
 
     pub fn missing(&self) -> Vec<Field> {
         Field::iter()
@@ -51,16 +57,46 @@ const FIRSTS:[&str; 2]=[
 
 
 pub struct Metadata{
-    title: String,
-    author: String,
-    identifier: String,
-    series: String,
-    series_index: String,
-    description: String,
-    file_hash: String,
-    chapter_count: String,
-    profile_version: String,
-    opf_path:String
+    pub title: String,
+    pub author: String,
+    pub identifier: String,
+    pub series: String,
+    pub series_index: String,
+    pub description: String,
+    pub subject: String,
+    pub file_hash: String,
+    pub chapter_count: String,
+    pub profile_version: String,
+    pub opf_path:String
+}
+impl Metadata{
+    pub fn generate_metadata(extaction: Extraction)->Result<Metadata,Box< dyn Error>>{
+        let missing: Vec<_> = extaction.missing()
+            .into_iter()
+            .filter(|f| !matches!(f, Field::Series | Field::Index))
+            .collect();
+
+        if !missing.is_empty() {
+            return Err(format!("Missing metadata found: {:?}", missing).into());
+        }
+
+
+        let meta=Metadata{
+            title: extaction.get_string(Field::Title),
+            author:  extaction.get_string(Field::Author),
+            identifier: extaction.get_string(Field::Identifier),
+            series:  extaction.get_string(Field::Series),
+            series_index: extaction.get_string(Field::Index),
+            description: extaction.get_string(Field::Description),
+            subject: extaction.get_string(Field::Subject),
+            file_hash:String::new(),
+            chapter_count: String::new(),
+            profile_version: "v1".to_owned(),
+            opf_path: String::new()
+        };
+
+        return Ok(meta);
+    }
 }
 
 pub fn extract_metadata(opf: &str)->Result<Extraction, Box<dyn Error>>{

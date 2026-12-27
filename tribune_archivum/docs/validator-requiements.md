@@ -154,7 +154,7 @@ Because the reader concatenates all CSS files (`GetCSS`) and applies them to the
 | Y4 | Only `@font-face`, `@media`, `@page`, and `@supports` at-rules are kept. | STRIP others |
 
 
-### 2.10 Library metadata
+### 2.10 Library metadata Done
 
 The onboarder extracts these into the DB at admission. The library never re-reads the EPUB.
 From Epub metadata:
@@ -173,7 +173,6 @@ From outside epub metadata
 
 | L6  | `file_hash`       | SHA-256 of the **original** upload. Used for duplicate detection together with `identifier`. |
 | --- | ----------------- | -------------------------------------------------------------------------------------------- |
-| L7  | `chapter_count`   | Number of spine items.                                                                       |
 | L8  | `profile_version` | Integer, set to the version of this document.                                                |
 | L9  | `opf_path`        | Path of the OPF inside the zip.                                                              |
 

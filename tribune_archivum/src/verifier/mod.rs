@@ -16,6 +16,8 @@ mod library;
 
 use std::io::Write;
 
+use crate::verifier::library::Metadata;
+
 
 pub fn verify_epub(epub_path: &str) -> Result<library::Metadata, Box<dyn Error>> {
     let file = File::open(epub_path)?;
@@ -49,13 +51,17 @@ pub fn verify_epub(epub_path: &str) -> Result<library::Metadata, Box<dyn Error>>
         &excluded,
     )?;
 
-    write_archive.start_file(&opf.path,SimpleFileOptions::default(),)?;
+    write_archive.start_file("package.opf",SimpleFileOptions::default(),)?;
     write_archive.write_all(opf.text.as_bytes())?;
 
-    write_archive.finish()?;
+    let file=write_archive.finish()?;
+    
 
-    let _extracted=library::extract_metadata(&opf.text)?;
+    let extracted=library::extract_metadata(&opf.text)?;
+    let mut meta= Metadata::generate_metadata(extracted)?;
 
+    meta.opf_path="package.opf".to_owned();
+    meta.file_hash=archive::calculate_file_hash(file)?;
 
     Err("".into())
 }

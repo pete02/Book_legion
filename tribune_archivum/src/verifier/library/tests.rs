@@ -287,3 +287,115 @@ const CORRECT_OPF:&str=r#"<?xml version="1.0"  encoding="UTF-8"?>
   </guide>
 </package>
 "#;
+
+
+#[cfg(test)]
+mod metadata_tests{
+    use crate::verifier::library::{Extraction, Field, Metadata};
+    fn create_extraction(fields: &[(Field, &str)]) -> Extraction {
+        let mut extraction = Extraction::default();
+
+        for (field, value) in fields {
+            extraction.values.insert(*field, value.to_string());
+        }
+
+        extraction
+    }
+
+    #[test]
+    fn generate_metadata_with_all_fields() {
+        let extraction = create_extraction(&[
+            (Field::Title, "Test Book"),
+            (Field::Author, "Test Author"),
+            (Field::Identifier, "123456"),
+            (Field::Series, "Test Series"),
+            (Field::Index, "2"),
+            (Field::Description, "Test Description"),
+            (Field::Subject, "test Subject")
+        ]);
+
+        let metadata = Metadata::generate_metadata(extraction).unwrap();
+
+        assert_eq!(metadata.title, "Test Book");
+        assert_eq!(metadata.author, "Test Author");
+        assert_eq!(metadata.identifier, "123456");
+        assert_eq!(metadata.series, "Test Series");
+        assert_eq!(metadata.series_index, "2");
+        assert_eq!(metadata.description, "Test Description");
+        assert_eq!(metadata.subject, "test Subject");
+
+        assert_eq!(metadata.file_hash, "");
+        assert_eq!(metadata.chapter_count, "");
+        assert_eq!(metadata.profile_version, "v1");
+        assert_eq!(metadata.opf_path, "");
+    }
+
+    #[test]
+    fn generate_metadata_without_optional_fields() {
+        let extraction = create_extraction(&[
+            (Field::Title, "Test Book"),
+            (Field::Author, "Test Author"),
+            (Field::Identifier, "123456"),
+            (Field::Description, "Test Description"),
+            (Field::Subject, "Test Subject")
+        ]);
+
+        let metadata = Metadata::generate_metadata(extraction).unwrap();
+
+        assert_eq!(metadata.title, "Test Book");
+        assert_eq!(metadata.author, "Test Author");
+        assert_eq!(metadata.identifier, "123456");
+        assert_eq!(metadata.series, "");
+        assert_eq!(metadata.series_index, "");
+        assert_eq!(metadata.description, "Test Description");
+        assert_eq!(metadata.subject, "Test Subject");
+    }
+
+    #[test]
+    fn generate_metadata_fails_without_title() {
+        let extraction = create_extraction(&[
+            (Field::Author, "Test Author"),
+            (Field::Identifier, "123456"),
+        ]);
+
+        assert!(Metadata::generate_metadata(extraction).is_err());
+    }
+
+    #[test]
+    fn generate_metadata_fails_without_author() {
+        let extraction = create_extraction(&[
+            (Field::Title, "Test Book"),
+            (Field::Identifier, "123456"),
+        ]);
+
+        assert!(Metadata::generate_metadata(extraction).is_err());
+    }
+
+    #[test]
+    fn generate_metadata_fails_without_identifier() {
+        let extraction = create_extraction(&[
+            (Field::Title, "Test Book"),
+            (Field::Author, "Test Author"),
+        ]);
+
+        assert!(Metadata::generate_metadata(extraction).is_err());
+    }
+
+    #[test]
+    fn generate_metadata_fails_without_description() {
+        let extraction = create_extraction(&[
+            (Field::Title, "Test Book"),
+            (Field::Author, "Test Author"),
+            (Field::Identifier, "123456"),
+        ]);
+
+        assert!(Metadata::generate_metadata(extraction).is_err());
+    }
+
+    #[test]
+    fn generate_metadata_fails_when_all_required_fields_are_missing() {
+        let extraction = Extraction::default();
+
+        assert!(Metadata::generate_metadata(extraction).is_err());
+    }
+}

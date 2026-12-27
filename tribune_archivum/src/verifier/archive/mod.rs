@@ -158,3 +158,27 @@ pub fn copy_archive(
 
     Ok(())
 }
+
+
+
+use sha2::{Sha256, Digest};
+use std::io::{ Seek, SeekFrom};
+
+pub fn calculate_file_hash(mut file: File) -> Result<String, Box<dyn Error>> {
+    file.seek(SeekFrom::Start(0))?;
+
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 8192];
+
+    loop {
+        let bytes_read = file.read(&mut buffer)?;
+
+        if bytes_read == 0 {
+            break;
+        }
+
+        hasher.update(&buffer[..bytes_read]);
+    }
+
+    Ok(hex::encode(hasher.finalize()))
+}

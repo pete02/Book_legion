@@ -3,7 +3,7 @@ use std::{fs::File, io::Read};
 use xmltree::{Element, XMLNode};
 use zip::ZipArchive;
 
-use crate::verifier::{manifest, nav::toc_to_nav::render_nav_document, spine::{self, get_idrefs, manifest_items}};
+use crate::verifier::{nav::toc_to_nav::render_nav_document, spine::{self, get_idrefs, manifest_items}};
 
 #[cfg(test)]
 mod tests;

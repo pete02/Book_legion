@@ -60,6 +60,7 @@ pub fn validate_spine_issues(
     let manifest_ids = manifest_items(opf_xml)?;
     let mut seen: HashSet<String> = HashSet::new();
     let mut issues = Vec::new();
+    let mut spine_index=0;
 
     for (index, node) in spine.children.iter().enumerate() {
         let Some(itemref) = itemref_at(node) else {
