@@ -25,18 +25,18 @@ Anything the validator checks must be either satisfied by the fixer or a REJECT.
 
 ## 2. Requirements
 
-### 2.1 Archive (Z)
+### 2.1 Archive (Z) Done
 
-| ID | Requirement | On violation |
-|---|---|---|
-| Z1 | File is a readable zip. | REJECT |
-| Z2 | No entry name is absolute, escapes the zip, or contains backslashes or NUL bytes. | FIX (normalize separators); REJECT if it escapes the root |
-| Z3 | No symlinks, no encrypted entries. | REJECT |
-| Z4 | Size limits: total uncompressed <= 500 MB, per entry <= 100 MB, entry count <= 10,000, compression ratio <= 100:1 per entry. (Tune the numbers to your needs.) | REJECT |
-| Z5 | `mimetype` is the first entry, stored uncompressed, content exactly `application/epub+zip`. | REJECT |
-| Z6 | All entry names are valid UTF-8 and use only a safe character set (no control characters). | REJECT |
+| ID  | Requirement                                                                                                                                                    | On violation                                              |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Z1  | File is a readable zip.                                                                                                                                        | REJECT                                                    |
+| Z2  | No entry name is absolute, escapes the zip, or contains backslashes or NUL bytes.                                                                              | FIX (normalize separators); REJECT if it escapes the root |
+| Z3  | No symlinks, no encrypted entries.                                                                                                                             | REJECT                                                    |
+| Z4  | Size limits: total uncompressed <= 500 MB, per entry <= 100 MB, entry count <= 10,000, compression ratio <= 100:1 per entry. (Tune the numbers to your needs.) | REJECT                                                    |
+| Z5  | `mimetype` is the first entry, stored uncompressed, content exactly `application/epub+zip`.                                                                    | REJECT                                                    |
+| Z6  | All entry names are valid UTF-8 and use only a safe character set (no control characters).                                                                     | REJECT                                                    |
 
-### 2.2 Container and package document (C, O)
+### 2.2 Container and package document (C, O) Done
 
 | ID  | Requirement                                                                                                                                 | On violation                                                                                |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -47,7 +47,6 @@ Anything the validator checks must be either satisfied by the fixer or a REJECT.
 | O2  | The OPF has no `<guide>` element.                                                                                                           | STRIP (after using it to locate a cover)                                                    |
 | O3  | Exactly one `<manifest> ` element.                                                                                                          | Merge the two manifests into one, removing any duplicates. Refuse any epub without manifest |
 | O4  | Exactly one `<spine> ` element.                                                                                                             | Merge the two manifests into one, removing any duplicates. Refuse any epub without spine    |
-| O5  | The OPF has no `<guide>`.                                                                                                                   | FIX (strip)                                                                                 |
 |     |                                                                                                                                             |                                                                                             |
 
 Note: the OPF may live anywhere in the zip, since moving it would require rewriting references. The onboarder records `opf_path` in the DB, and the reader uses that instead of parsing `container.xml` on every request. (`container.xml` is still required, because other tools and a re-export will want it.)
@@ -115,32 +114,33 @@ The cover is also extracted to the library store (thumbnail plus full size) at o
 
 ### 2.7 Content documents (X)
 
-| ID | Requirement | On violation |
-|---|---|---|
-| X1 | Every XHTML document is well-formed XML, UTF-8 encoded, no BOM, with an XML declaration or none (consistently). | FIX (transcode; repair via HTML5 parse + XHTML serialize) |
-| X2 | Root element is `html` in the XHTML namespace, with a `body`. | FIX |
-| X3 | Every document contains some text or an image (not an empty body). | WARN in log only; fine to admit |
-| X4 | No `<script>`, `<iframe>`, `<object>`, `<embed>`, `<applet>`, `<form>`, `<meta http-equiv>`, `<base>`. | STRIP |
-| X5 | No event-handler attributes (`on*`), no `javascript:` URLs, no `srcdoc`. | STRIP |
-| X6 | No inline `<style>` or `style` attribute containing `@import`, `url()` with a remote or `javascript:` target, `expression(`, or `behavior:`. | STRIP |
-| X7 | SVG, if present, is inline or an allowed image, and contains no `<script>`, `<foreignObject>`, event handlers, or external references. | STRIP |
-| X8 | No `epub:type`-based or `epub:switch` constructs the reader does not handle. `epub:switch`/`epub:case` are replaced by their default branch. | FIX |
-| X9 | MathML: allowed only if the reader supports it; otherwise treat like any unsupported element. | decide per reader (recommend: REJECT, or STRIP to alt text) |
-| X10 | `<audio>` and `<video>` are not supported. | STRIP (keep fallback text) |
+| ID  | Requirement                                                                                                                                  | On violation                                                |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| X1  | Every XHTML document is well-formed XML, UTF-8 encoded, no BOM, with an XML declaration or none (consistently).                              | FIX (transcode; repair via HTML5 parse + XHTML serialize)   |
+| X2  | Root element is `html` in the XHTML namespace, with a `body`.                                                                                | FIX                                                         |
+| X3  | Every document contains some text or an image (not an empty body).                                                                           | WARN in log only; fine to admit                             |
+| X4  | No `<script>`, `<iframe>`, `<object>`, `<embed>`, `<applet>`, `<form>`, `<meta http-equiv>`, `<base>`.                                       | STRIP                                                       |
+| X5  | No event-handler attributes (`on*`), no `javascript:` URLs, no `srcdoc`.                                                                     | STRIP                                                       |
+| X6  | No inline `<style>` or `style` attribute containing `@import`, `url()` with a remote or `javascript:` target, `expression(`, or `behavior:`. | STRIP                                                       |
+| X7  | SVG, if present, is inline or an allowed image, and contains no `<script>`, `<foreignObject>`, event handlers, or external references.       | STRIP                                                       |
+| X8  | No `epub:type`-based or `epub:switch` constructs the reader does not handle. `epub:switch`/`epub:case` are replaced by their default branch. | FIX                                                         |
+| X9  | MathML: allowed only if the reader supports it; otherwise treat like any unsupported element.                                                | decide per reader (recommend: REJECT, or STRIP to alt text) |
+| X10 | `<audio>` and `<video>` are not supported.                                                                                                   | STRIP (keep fallback text)                                  |
+|     |                                                                                                                                              |                                                             |
 
 ### 2.8 Resource references (R)
 
 Covers `img/@src`, `source/@src`, `link/@href`, `image/@xlink:href`, CSS `url()`, and `@font-face`.
 
-| ID | Requirement | On violation |
-|---|---|---|
-| R1 | All references are **relative** paths, or fragment-only (`#id`), or `data:` URIs for images of allowed types. | see below |
-| R2 | No reference has a scheme (`http:`, `https:`, `ftp:`, `file:`, and so on) or protocol-relative form. | STRIP the reference (drop the `<img>` or `<link>`); keep any alt text |
-| R3 | Every local reference resolves (relative to the referencing file) to an existing manifest item, without escaping the zip root. | STRIP dangling references |
-| R4 | Referenced resources are of allowed types (section 3). | STRIP or convert |
-| R5 | Every resource referenced by a content document is in the manifest. | FIX (add it) or STRIP the reference |
-| R6 | Internal links `<a href="other.xhtml#frag">` point to a spine item. | FIX (keep the text, remove `href` if the target does not exist) |
-| R7 | External links (`http:`, `https:`, `mailto:`) on `<a>` are allowed, and the reader must render them with `rel="noopener noreferrer"` and open them in a new tab. | no change |
+| ID  | Requirement                                                                                                                                                      | On violation                                                          |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| R1  | All references are **relative** paths, or fragment-only (`#id`), or `data:` URIs for images of allowed types.                                                    | see below                                                             |
+| R2  | No reference has a scheme (`http:`, `https:`, `ftp:`, `file:`, and so on) or protocol-relative form.                                                             | STRIP the reference (drop the `<img>` or `<link>`); keep any alt text |
+| R3  | Every local reference resolves (relative to the referencing file) to an existing manifest item, without escaping the zip root.                                   | STRIP dangling references                                             |
+| R4  | Referenced resources are of allowed types (section 3).                                                                                                           | STRIP or convert                                                      |
+| R5  | Every resource referenced by a content document is in the manifest.                                                                                              | FIX (add it) or STRIP the reference                                   |
+| R6  | Internal links `<a href="other.xhtml#frag">` point to a spine item.                                                                                              | FIX (keep the text, remove `href` if the target does not exist)       |
+| R7  | External links (`http:`, `https:`, `mailto:`) on `<a>` are allowed, and the reader must render them with `rel="noopener noreferrer"` and open them in a new tab. | no change                                                             |
 
 ### 2.9 CSS (Y)
 
@@ -154,33 +154,41 @@ Because the reader concatenates all CSS files (`GetCSS`) and applies them to the
 | Y4 | Only `@font-face`, `@media`, `@page`, and `@supports` at-rules are kept. | STRIP others |
 
 
-### 2.10 Library metadata (L)
+### 2.10 Library metadata
 
 The onboarder extracts these into the DB at admission. The library never re-reads the EPUB.
+From Epub metadata:
+Done
 
-| ID | Field | Rule |
-|---|---|---|
-| L1 | `title` | From `dc:title` (first), trimmed, non-empty (fixer guarantees). |
-| L2 | `authors` | All `dc:creator` values, in order. May be empty. |
-| L3 | `language` | `dc:language`, normalized to BCP 47 (`und` if unknown). |
-| L4 | `identifier` | The `unique-identifier` value. |
-| L5 | `series` / `series_index` | From `belongs-to-collection` or `calibre:series`. Optional. |
-| L6 | `file_hash` | SHA-256 of the **original** upload. Used for duplicate detection together with `identifier`. |
-| L7 | `chapter_count` | Number of spine items. |
-| L8 | `profile_version` | Integer, set to the version of this document. |
-| L9 | `opf_path` | Path of the OPF inside the zip. |
+| ID  | Field                     | Rule                                                            |
+| --- | ------------------------- | --------------------------------------------------------------- |
+| L1  | `title`                   | From `dc:title` (first), trimmed, non-empty (fixer guarantees). |
+| L2  | `authors`                 | All `dc:creator` values, in order. May be empty.                |
+| L4  | `identifier`              | The `unique-identifier` value.                                  |
+| L5  | `series` / `series_index` | From `belongs-to-collection` or `calibre:series`. Optional.     |
+| L3  | `description`             | From dc:description or empty                                    |
+|     |                           |                                                                 |
+
+From outside epub metadata
+
+| L6  | `file_hash`       | SHA-256 of the **original** upload. Used for duplicate detection together with `identifier`. |
+| --- | ----------------- | -------------------------------------------------------------------------------------------- |
+| L7  | `chapter_count`   | Number of spine items.                                                                       |
+| L8  | `profile_version` | Integer, set to the version of this document.                                                |
+| L9  | `opf_path`        | Path of the OPF inside the zip.                                                              |
+
 
 ---
 
-## 3. Allowed resource types
+## 3. Allowed resource types Done
 
-| Category | Allowed types | Notes |
-|---|---|---|
-| Content | `application/xhtml+xml` | Only in the spine (and the nav). |
-| Styles | `text/css` | |
-| Images | `image/jpeg`, `image/png`, `image/gif`, `image/webp`, `image/svg+xml` | SVG is sanitized per X7. Consider rasterizing or rejecting SVG if you prefer. |
-| Fonts | `font/woff2`, `font/woff`, `font/ttf`, `font/otf` | Legacy types (`application/vnd.ms-opentype`, `application/x-font-ttf`) are normalized. |
-| Everything else | (none) | STRIP from manifest and zip. Includes audio, video, JS, and embedded PDFs. |
+| Category        | Allowed types                                                         | Notes                                                                                  |
+| --------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Content         | `application/xhtml+xml`                                               | Only in the spine (and the nav).                                                       |
+| Styles          | `text/css`                                                            |                                                                                        |
+| Images          | `image/jpeg`, `image/png`, `image/gif`, `image/webp`, `image/svg+xml` | SVG is sanitized per X7. Consider rasterizing or rejecting SVG if you prefer.          |
+| Fonts           | `font/woff2`, `font/woff`, `font/ttf`, `font/otf`                     | Legacy types (`application/vnd.ms-opentype`, `application/x-font-ttf`) are normalized. |
+| Everything else | (none)                                                                | STRIP from manifest and zip. Includes audio, video, JS, and embedded PDFs.             |
 
 The fixer determines type by **content sniffing first, extension second**, and rewrites the manifest `media-type` accordingly. The validator checks that the manifest type equals the sniffed type.
 
@@ -233,3 +241,5 @@ These follow from the contract above. Nothing here is required for the validator
 - Bump `profile_version` whenever a requirement is added, removed, or tightened.
 - On bump: re-run `fix -> validate` on every stored **original**, write the new canonical copy, and only then switch the reader over. Books that now fail are flagged (not deleted) and keep their previous canonical copy until resolved.
 - The reader supports exactly one `profile_version` at a time. The migration, not the reader, carries the compatibility burden.
+
+

@@ -1,12 +1,6 @@
 #![warn(clippy::cognitive_complexity)]
-mod manifest;
-mod spine;
-mod nav;
-mod helpers;
-mod cover;
-mod package;
-
+mod verifier;
 
 fn main() {
-
+    let _=verifier::verify_epub("test");
 }
