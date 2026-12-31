@@ -1,5 +1,5 @@
 use core::error;
-use std::{fs::File, io::Read};
+use std::{fs::File, io::Read, path::Path};
 
 use xmltree::{Element, XMLNode};
 use zip::ZipArchive;
@@ -17,11 +17,15 @@ pub enum ValidationErrors{
 
 
 
-pub fn verify(nav: &str, zip: &mut ZipArchive<File>)->Result<ValidationErrors, Box<dyn error::Error>>{
+pub fn verify(nav: &str, nav_path:&str,  zip: &mut ZipArchive<File>)->Result<ValidationErrors, Box<dyn error::Error>>{
     check_well_formed(nav)?;
     let mut root=Element::parse(nav.as_bytes())?;
+    
     let Some(nav)=root.get_mut_child("body")
-        .and_then(|f|f.get_mut_child("nav"))
+        .and_then(|f|{
+            hoist_toc_nav(f);
+            f.get_mut_child("nav")
+        })
     else{
         return Ok(ValidationErrors::NoList);
     };
@@ -36,16 +40,18 @@ pub fn verify(nav: &str, zip: &mut ZipArchive<File>)->Result<ValidationErrors, B
     
     for (i,li) in ol.children.iter_mut().filter_map(XMLNode::as_mut_element).enumerate() {
         if let Some(a) = li.get_mut_child("a") {
+             clean_href(a);
             trim_label(a, i+1);
         }
     }
 
     ol.children.retain(|node|{
-        node.as_element().is_some_and(|element|verify_list_element(element, zip))
+        node.as_element().is_some_and(|element: &Element|verify_list_element(element, zip, nav_path))
     });
 
 
     if ol.children.len() ==0{
+        println!("no children");
         return Ok(ValidationErrors::NoItems)
     }
 
@@ -56,20 +62,35 @@ pub fn verify(nav: &str, zip: &mut ZipArchive<File>)->Result<ValidationErrors, B
     Ok(ValidationErrors::Valid(text))
 }
 
-fn verify_list_element(elem: &Element, zip: &mut ZipArchive<File>)->bool{
+fn verify_list_element(elem: &Element, zip: &mut ZipArchive<File>, path:&str)->bool{
+    let parent=Path::new(path).parent();
     if elem.name != "li"{
+        println!("not an li");
         return false;
     }
 
     let Some(a)=elem.get_child("a") else{return false};
 
     if !a.get_text().is_some_and(|f|f.len()>0){
+        println!("no text");
         return false
     }
 
-    let Some(href)=a.attributes.get("href") else{return false};
+    let Some(href)=a.attributes.get("href") else{
+        println!("no href");
+        return false
+    };
 
-    let Ok(mut file)=zip.by_name(href) else{return false};
+    let Some(full_href)=resolve_href(path, href) else{
+        println!("href escaping zip");
+        return false
+    };
+
+
+    let Ok(mut file)=zip.by_name(&full_href) else{
+        println!("no such href: {href}");
+        return false
+    };
     let mut text=String::new();
     let _= file.read_to_string(&mut text);
     check_well_formed(&text).is_ok()
@@ -229,4 +250,65 @@ fn flatten_item(node: XMLNode) -> Vec<XMLNode> {
     }
     out.extend(nested);
     out
+}
+
+fn hoist_toc_nav(body: &mut Element) {
+    let mut navs = take_toc_navs(body).into_iter();
+    let merged = navs.next().map(|mut first| {
+        first.children.extend(navs.flat_map(|nav| nav.children));
+        XMLNode::Element(first)
+    });
+    body.children = merged.into_iter().collect();
+}
+
+fn take_toc_navs(element: &mut Element) -> Vec<Element> {
+    let mut navs = Vec::new();
+    for node in std::mem::take(&mut element.children) {
+        match node {
+            XMLNode::Element(child) if is_toc_nav(&child) => navs.push(child),
+            XMLNode::Element(mut child) => {
+                navs.extend(take_toc_navs(&mut child));
+                element.children.push(XMLNode::Element(child));
+            }
+            other => element.children.push(other),
+        }
+    }
+    navs
+}
+
+fn is_toc_nav(element: &Element) -> bool {
+    element.name == "nav" && element.attributes.get("type").is_some_and(|kind| kind == "toc")
+}
+
+fn into_children(node: XMLNode) -> Vec<XMLNode> {
+    match node {
+        XMLNode::Element(element) => element.children,
+        _ => Vec::new(),
+    }
+}
+
+
+fn clean_href(element: &mut Element){
+    if let Some(href)=element.attributes.get_mut("href") &&
+        let Some(feagmet_start)=href.find("#"){
+        href.truncate(feagmet_start);
+    }
+}
+
+
+fn resolve_href(nav_path: &str, href: &str) -> Option<String> {
+    let mut parts: Vec<&str> = nav_path.split('/').collect();
+    parts.pop();
+
+    for part in href.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            name => parts.push(name),
+        }
+    }
+
+    Some(parts.join("/"))
 }

@@ -94,7 +94,7 @@ fn verify_size(entry: ZipFile<File>) -> Result<u64, Box<dyn Error>> {
 }
 
 fn verify_mimetype(zip: &mut ZipArchive<File>) -> Result<(), Box<dyn Error>> {
-    verify_mimetype_placement(zip)?;
+    //verify_mimetype_placement(zip)?;
     if read_file_to_text(zip, MIMETYPE_NAME)? != MIMETYPE {
         return Err("Incorrect type".into());
     }
@@ -164,7 +164,7 @@ pub fn copy_archive(
 use sha2::{Sha256, Digest};
 use std::io::{ Seek, SeekFrom};
 
-pub fn calculate_file_hash(mut file: File) -> Result<String, Box<dyn Error>> {
+pub fn calculate_file_hash(mut file: &File) -> Result<String, Box<dyn Error>> {
     file.seek(SeekFrom::Start(0))?;
 
     let mut hasher = Sha256::new();

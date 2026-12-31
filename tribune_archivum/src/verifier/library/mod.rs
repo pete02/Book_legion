@@ -55,7 +55,7 @@ const FIRSTS:[&str; 2]=[
 ];
 
 
-
+#[derive(serde::Serialize)]
 pub struct Metadata{
     pub title: String,
     pub author: String,
@@ -66,14 +66,14 @@ pub struct Metadata{
     pub subject: String,
     pub file_hash: String,
     pub chapter_count: String,
-    pub profile_version: String,
+    pub profile_version: i64,
     pub opf_path:String
 }
 impl Metadata{
     pub fn generate_metadata(extaction: Extraction)->Result<Metadata,Box< dyn Error>>{
         let missing: Vec<_> = extaction.missing()
             .into_iter()
-            .filter(|f| !matches!(f, Field::Series | Field::Index))
+            .filter(|f| !matches!(f, Field::Series | Field::Index | Field::Subject | Field::Description))
             .collect();
 
         if !missing.is_empty() {
@@ -91,7 +91,7 @@ impl Metadata{
             subject: extaction.get_string(Field::Subject),
             file_hash:String::new(),
             chapter_count: String::new(),
-            profile_version: "v1".to_owned(),
+            profile_version: 1,
             opf_path: String::new()
         };
 

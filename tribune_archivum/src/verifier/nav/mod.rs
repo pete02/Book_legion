@@ -30,10 +30,10 @@ pub fn validate_nav(opf: &str, zip: &mut ZipArchive<File>, write_archive: &mut Z
         NavRef::None=>generate_nav(opf, zip)?
     };
 
-    let verified=verify(&nav, zip)?;
+    let verified=verify(&nav, &nav_href,zip)?;
     match verified {
         Valid(text)=>write_nav_to_zip(&nav_href, write_archive, text)?,
-        _ => return Err("Could not validate nav".into())
+        _ => return Err(format!("Could not validate nav: {:?}",verified).into())
     }
     
     Ok((fixed_opf, nav_href))

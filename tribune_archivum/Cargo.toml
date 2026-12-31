@@ -24,3 +24,9 @@ percent-encoding = "2"
 font8x8 = "0.3.1"
 strum = { version = "0.28.0", features = ["derive"] }
 hex = "0.4.3"
+futures-util = "0.3.34"
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "fs", "io-util", "net", "signal", "sync"] }
+axum = "0.8.9"
+tokio-util = { version = "0.7.20", features = ["io"] }
+serde_json = "1.0.158"
+serde = { version = "1.0.230", features = ["derive"] }

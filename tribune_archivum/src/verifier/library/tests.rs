@@ -326,7 +326,7 @@ mod metadata_tests{
 
         assert_eq!(metadata.file_hash, "");
         assert_eq!(metadata.chapter_count, "");
-        assert_eq!(metadata.profile_version, "v1");
+        assert_eq!(metadata.profile_version, 1);
         assert_eq!(metadata.opf_path, "");
     }
 

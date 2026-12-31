@@ -163,7 +163,7 @@ mod correct_nav {
         let nav = nav_doc(r#"<ol><li><a href="chapter_0.xhtml">Intro</a></li></ol>"#);
         let (result, mut out) = run(
             &opf(items, ""),
-            &[("Text/nav.xhtml", nav.as_bytes()), ("chapter_0.xhtml", CHAPTER.as_bytes())],
+            &[("Text/nav.xhtml", nav.as_bytes()), ("Text/chapter_0.xhtml", CHAPTER.as_bytes())],
         );
 
         assert!(result.is_ok(), "{:?}", result.err());

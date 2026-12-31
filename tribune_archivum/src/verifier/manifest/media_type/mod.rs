@@ -129,6 +129,7 @@ fn get_full_href(elem: &Element, opf_path: &str) -> Option<String> {
 }
 
 fn detect_media_type(path: &str, content: &[u8]) -> Option<&'static str> {
+    println!("check for {path}");
     sniff_media_type(content).or_else(|| text_media_type_from_extension(path, content))
 }
 
@@ -175,7 +176,7 @@ fn sniff_media_type(content: &[u8]) -> Option<&'static str> {
 
 fn media_type_from_extension(href: &str) -> Option<&'static str> {
     match href.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
-        "xhtml" | "html" => Some("application/xhtml+xml"),
+        "xhtml" | "html" | "ncx"=> Some("application/xhtml+xml"),
         "css" => Some("text/css"),
         "jpg" | "jpeg" => Some("image/jpeg"),
         "png" => Some("image/png"),

@@ -36,7 +36,7 @@ mod verify_nav_structure{
         let mut zip=make_zip(&[
             ("test.xhtml", b"test")
         ]);
-        let res=verify("", &mut zip);
+        let res=verify("","" ,&mut zip);
         assert!(res.is_err());
     }
 
@@ -45,7 +45,7 @@ mod verify_nav_structure{
         let mut zip=make_zip(&[
             ("test.xhtml", b"test")
         ]);
-        assert!(verify("asdasd", &mut zip).is_err())
+        assert!(verify("asdasd", "", &mut zip).is_err())
     }
 
 
@@ -61,7 +61,7 @@ mod verify_nav_structure{
         let mut zip=make_zip(&[
             ("test.xhtml", b"test")
         ]);
-        let result=verify(nav, &mut zip);
+        let result=verify(nav,"nav.xhtml" ,&mut zip);
 
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), ValidationErrors::NoList)
@@ -79,7 +79,7 @@ mod verify_nav_structure{
         let mut zip=make_zip(&[
             ("test.xhtml", b"test")
         ]);
-        let result=verify(nav, &mut zip);
+        let result=verify(nav, "nav.xhtml",&mut zip);
 
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), ValidationErrors::NoItems)
@@ -99,7 +99,7 @@ mod verify_nav_structure{
         let mut zip=make_zip(&[
             ("test.xhtml", b"test")
         ]);
-        let result=verify(nav, &mut zip);
+        let result=verify(nav, "nav.xhtml",&mut zip);
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), ValidationErrors::NoItems);
     }
@@ -119,7 +119,7 @@ mod verify_nav_structure{
         let mut zip=make_zip(&[
             ("test.xhtml", b"test")
         ]);
-        let result=verify(nav, &mut zip);
+        let result=verify(nav, "nav.xhtml",&mut zip);
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), ValidationErrors::NoItems);
     }
@@ -145,7 +145,7 @@ mod verify_nav_structure{
             ("test.xhtml", VALID_FILE.as_bytes())
         ]);
         
-        let result=verify(nav, &mut zip);
+        let result=verify(nav,"nav.xhtml" ,&mut zip);
 
         let Ok(ValidationErrors::Valid(output)) =  result else {
             panic!("expected a valid nav: {:?}", result);
@@ -168,7 +168,7 @@ mod verify_files{
             ("wrong.xhtml", b"test")
         ]);
 
-        let res=verify(NAV_DOC,&mut zip);
+        let res=verify(NAV_DOC,"nav.xhtml",&mut zip);
         assert!(res.is_ok(), "error: {}", res.unwrap_err());
         assert_eq!(res.unwrap(), ValidationErrors::NoItems)
     }
@@ -179,7 +179,7 @@ mod verify_files{
             ("test.xhtml", b"test")
         ]);
 
-        let res=verify(NAV_DOC,&mut zip);
+        let res=verify(NAV_DOC,"nav.xhtml",&mut zip);
         assert!(res.is_ok(), "error: {}", res.unwrap_err());
         assert_eq!(res.unwrap(), ValidationErrors::NoItems)
     }
@@ -192,7 +192,7 @@ mod verify_files{
             ("test.xhtml", b"test")
         ]);
 
-        let res=verify(NAV_DOC, &mut zip);
+        let res=verify(NAV_DOC, "nav.xhtml",&mut zip);
         assert!(res.is_ok());
         assert_eq!(res.unwrap(), ValidationErrors::NoItems);
     }
@@ -203,10 +203,25 @@ mod verify_files{
             ("test.xhtml", VALID_FILE.as_bytes())
         ]);
 
-        let res=verify(NAV_DOC, &mut zip);
+        let res=verify(NAV_DOC,"nav.xhtml" ,&mut zip);
         let Ok(ValidationErrors::Valid(_))=res else{
             panic!("Res was not correct: {:?}",res);
         };
+    }
+
+    #[test]
+    fn hrefs_are_resolved_relative_to_the_nav_file() {
+        let nav = NAV_DOC.replace("test.xhtml", "../text/test.xhtml");
+        let mut zip = make_zip(&[
+            ("OEBPS/text/test.xhtml", VALID_FILE.as_bytes())
+        ]);
+
+        let res = verify(&nav, "OEBPS/nav/nav.xhtml", &mut zip);
+
+        let Ok(ValidationErrors::Valid(output)) = res else {
+            panic!("expected a valid nav: {res:?}");
+        };
+        assert!(output.contains(r#"href="../text/test.xhtml""#), "output: {output}");
     }
 }
 
@@ -286,6 +301,12 @@ mod flatmapping{
 
         root.get_child("body").unwrap().get_child("nav").unwrap().clone()
     }
+    
+    fn body(xml: &str) -> Element {
+        let root = Element::parse(xml.as_bytes()).unwrap();
+
+        root.get_child("body").unwrap().clone()
+    }
 
     fn assert_fixes(input: &str, expected: &str) {
         let mut zip = make_zip(&[
@@ -293,14 +314,14 @@ mod flatmapping{
             ("b.xhtml", VALID_FILE.as_bytes()),
         ]);
 
-        let result = verify(&wrap(&input.replace("\n", "").trim()), &mut zip);
+        let result = verify(&wrap(&input.replace("\n", "").trim()), "nav.xhtml",&mut zip);
 
         let Ok(ValidationErrors::Valid(output)) = result else {
             panic!("expected a valid nav: {result:?}");
         };
 
         println!("{output}");
-        assert_eq!(toc(&output), toc(&wrap(expected.replace("\n", "").trim())), "output: {output}");
+        assert_eq!(body(&output), body(&wrap(expected.replace("\n", "").trim())), "output: {output}");
     }
 
     const A: &str = r#"<a href="a.xhtml">A</a>"#;
@@ -324,6 +345,7 @@ mod flatmapping{
                 </ol>"),
         );
     }
+
     #[test]
     fn heading_before_list_is_kept() {
         let nav = format!("
@@ -356,6 +378,41 @@ mod flatmapping{
         assert_fixes(&nav, &fixed);
     }
 
+    #[test]
+    fn href_fragments_are_removed() {
+        assert_fixes(
+            &format!(r#"
+                <ol>
+                    <li><a href="a.xhtml#section">A</a></li>
+                    <li>{B}</li>
+                </ol>"#),
+            &format!("
+                <ol>
+                    <li>{A}</li>
+                    <li>{B}</li>
+                </ol>"),
+        );
+    }
+
+    #[test]
+    fn multiple_navs_are_merged() {
+        assert_fixes(
+            &format!(r#"
+                <ol>
+                    <li>{A}</li>
+                </ol>
+            </nav>
+            <nav epub:type="toc">
+                <ol>
+                    <li>{B}</li>
+                </ol>"#),
+            &format!("
+                <ol>
+                    <li>{A}</li>
+                    <li>{B}</li>
+                </ol>"),
+        );
+    }
 
     #[test]
     fn wrappers_are_flattened() {
