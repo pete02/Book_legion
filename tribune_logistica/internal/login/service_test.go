@@ -1,7 +1,6 @@
 package login
 
 import (
-	"database/sql"
 	"sync"
 	"testing"
 	"time"
@@ -11,34 +10,11 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-func setupTestDB(t *testing.T) *storage.SQLStorage {
-	t.Helper()
-
-	db, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatalf("failed to open test database: %v", err)
-	}
-
-	db.SetMaxOpenConns(1)
-
-	store, err := storage.NewSQLStorage(db)
-	if err != nil {
-		db.Close()
-		t.Fatalf("failed to create SQL storage: %v", err)
-	}
-
-	t.Cleanup(func() {
-		db.Close()
-	})
-
-	return store
-}
-
 func setupTestUser(t *testing.T) (*storage.SQLStorage, User, string) {
 	t.Helper() // marks this as a helper for nicer test output
 
-	store := setupTestDB(t)
-	password := "mysecretpassword"
+	store := storage.SetupTestDB(t)
+	password := "mysecretpasswords"
 
 	user, _ := NewUser("pete", password, "0000")
 	// Insert user
@@ -244,22 +220,9 @@ func TestVerifyAuthToken_InvalidToken(t *testing.T) {
 	}
 }
 
-func TestVerifyGetToken_InvalidToken(t *testing.T) {
-	store, user, password := setupTestUser(t)
-	_, err := NewUserSession(user.Username, password, store)
-	if err != nil {
-		t.Fatalf("NewUserSession failed: %v", err)
-	}
-
-	ok, err := VerifyGetSession("notarealtoken")
-	if err == nil || ok {
-		t.Fatal("Expected invalid token to fail verification")
-	}
-}
-
 func TestRefreshTokenPersistence(t *testing.T) {
 	// 2️⃣ Create first store and insert user
-	store1 := setupTestDB(t)
+	store1 := storage.SetupTestDB(t)
 
 	password := "mypassword"
 	passwordHash, err := argon2id.CreateHash(password, argon2id.DefaultParams)
@@ -321,7 +284,7 @@ func TestRefreshAuthTokenWithIncorrectUsername(t *testing.T) {
 func setupMultipleUsers(t *testing.T, usernames []string) (*storage.SQLStorage, map[string]string) {
 	t.Helper() // marks this as a helper for nicer test output
 
-	store := setupTestDB(t)
+	store := storage.SetupTestDB(t)
 	passwords := make(map[string]string)
 
 	for _, u := range usernames {
@@ -448,7 +411,7 @@ func TestMultiUserTokenExpiry(t *testing.T) {
 }
 
 func TestChangeUserPIN(t *testing.T) {
-	store := setupTestDB(t)
+	store := storage.SetupTestDB(t)
 
 	user := User{
 		Username:     "alice",

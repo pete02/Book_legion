@@ -56,21 +56,6 @@ func (api *API) AuthCheck(w http.ResponseWriter, r *http.Request) (login.User, b
 	return userID, true
 }
 
-func (api *API) GetTokenCheck(w http.ResponseWriter, r *http.Request) bool {
-	getToken := r.URL.Query().Get("token")
-	if getToken == "" {
-		log.Println("[Get Token Check middleware] Missing get token")
-		return false
-	}
-	ok, err := login.VerifyGetSession(getToken)
-	if err != nil || !ok {
-		log.Println("[Get Token Check middleware] Invalid get token")
-		return false
-	}
-
-	return true
-}
-
 func (a *API) AccessCheck(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, ok := a.AuthCheck(w, r)

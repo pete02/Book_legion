@@ -112,14 +112,7 @@ func (s *SQLStorage) initSchema() error {
 			series_id TEXT PRIMARY KEY,
 			series_name TEXT NOT NULL CHECK (series_name <> '')
 		);
-
-		CREATE TABLE IF NOT EXISTS users (
-			username TEXT NOT NULL PRIMARY KEY CHECK (username <> ''),
-			password_hash TEXT NOT NULL CHECK (password_hash <> ''),
-			pin TEXT NOT NULL CHECK (pin <> ''),
-			refresh_token TEXT
-		);
-
+		
 		CREATE TABLE IF NOT EXISTS books (
 			id TEXT PRIMARY KEY,
 			title TEXT NOT NULL CHECK (title <> ''),
@@ -128,14 +121,6 @@ func (s *SQLStorage) initSchema() error {
 			series_order INTEGER NOT NULL,
 			file_path TEXT NOT NULL CHECK (file_path <> ''),
 			FOREIGN KEY (series_id) REFERENCES series(series_id)
-		);
-
-		CREATE TABLE IF NOT EXISTS user_access (
-			book_id TEXT NOT NULL,
-			user_id TEXT NOT NULL,
-			PRIMARY KEY (book_id, user_id),
-			FOREIGN KEY (book_id) REFERENCES books(id),
-			FOREIGN KEY (user_id) REFERENCES users(username)
 		);
 
 		CREATE TABLE IF NOT EXISTS UserCursors (

@@ -118,15 +118,6 @@ func TestDeliveryTracker_ConcurrentAccess(t *testing.T) {
 // loginAndGetToken seeds a real user (via the login package, bypassing
 // HTTP) and logs them in to get a real, valid session token — the same
 // one AuthCheck -> login.VerifyUserSession will accept.
-func loginAndGetToken(t *testing.T, a *API, username, password string) string {
-	t.Helper()
-	seedUser(t, a, username, password)
-	user, err := login.NewUserSession(username, password, a.DB)
-	if err != nil {
-		t.Fatalf("failed to log in seeded user %q: %v", username, err)
-	}
-	return user.GetAuthToken()
-}
 
 func TestAudioSocket_MethodNotAllowed(t *testing.T) {
 	a := &API{}
@@ -240,8 +231,8 @@ func TestAudioSocket_WrongAuthScheme(t *testing.T) {
 
 func TestAudioSocket_MissingBookID(t *testing.T) {
 	a := NewTestAPI(t)
-	username := uniqueUsername(t)
-	token := loginAndGetToken(t, a, username, "a-real-password-123")
+	username := login.UniqueUsername(t)
+	token := LoginAndGetToken(t, a, username, "a-real-password-123")
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/audio/?token="+token, nil)
 
@@ -261,8 +252,8 @@ func TestAudioSocket_MissingBookID(t *testing.T) {
 // this one starts failing for the wrong reason.
 func TestAudioSocket_UnknownCursor(t *testing.T) {
 	a := NewTestAPI(t)
-	username := uniqueUsername(t)
-	token := loginAndGetToken(t, a, username, "another-real-password-456")
+	username := login.UniqueUsername(t)
+	token := LoginAndGetToken(t, a, username, "another-real-password-456")
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/audio/does-not-exist?token="+token, nil)
 	req.SetPathValue("book_id", "does-not-exist")

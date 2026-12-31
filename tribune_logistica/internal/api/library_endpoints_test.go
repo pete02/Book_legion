@@ -10,14 +10,15 @@ import (
 
 	"github.com/book_legion-tribune_logistica/internal/library"
 	"github.com/book_legion-tribune_logistica/internal/login"
+	"github.com/book_legion-tribune_logistica/internal/storage"
 )
 
 // ---------------------------------------------------------------------
 // Test helpers
 //
-// `NewTestAPI`, `jsonBody`, `decodeJSON`, and `uniqueUsername` are defined
-// in api_test.go (same package) and reused here. `uniqueUsername` is a
-// generic unique-string generator despite the name — reused here for book
+// `NewTestAPI`, `jsonBody`, `decodeJSON`, and `login.UniqueUsername` are defined
+// in api_test.go (same package) and reused here. `login.UniqueUsername` is a
+// generic login.Unique-string generator despite the name — reused here for book
 // IDs and series IDs too, to keep tests independent of each other.
 // ---------------------------------------------------------------------
 
@@ -41,7 +42,7 @@ func seedBook(t *testing.T, a *API, b library.Book) library.Book {
 
 func setup(t *testing.T) (*API, string) {
 	api := NewTestAPI(t)
-	seedUser(t, api, "alice", "password")
+	SeedUser(t, api, "alice", "password")
 	user, err := login.NewUserSession("alice", "password", api.DB)
 	if err != nil {
 		t.Fatalf("failed to create user session: %v", err)
@@ -110,9 +111,9 @@ func TestGetBook_UnknownBook(t *testing.T) {
 
 func TestGetBook_Success(t *testing.T) {
 	a, token := setup(t)
-	seriesID := uniqueUsername(t)
+	seriesID := login.UniqueUsername(t)
 	book := seedBook(t, a, library.Book{
-		ID:          uniqueUsername(t),
+		ID:          login.UniqueUsername(t),
 		Title:       "The Fellowship of the Ring",
 		AuthorID:    "author-tolkien",
 		SeriesID:    seriesID,
@@ -135,7 +136,7 @@ func TestGetBook_Success(t *testing.T) {
 	}
 
 	var got library.Book
-	decodeJSON(t, rr, &got)
+	storage.DecodeJSON(t, rr, &got)
 	if got.ID != book.ID {
 		t.Errorf("expected ID %q, got %q", book.ID, got.ID)
 	}
@@ -207,13 +208,13 @@ func TestGetSeries_UnknownSeries(t *testing.T) {
 
 func TestGetSeries_Success(t *testing.T) {
 	a, token := setup(t)
-	seriesID := uniqueUsername(t)
+	seriesID := login.UniqueUsername(t)
 	book1 := seedBook(t, a, library.Book{
-		ID: uniqueUsername(t), Title: "Book One", AuthorID: "author-x",
+		ID: login.UniqueUsername(t), Title: "Book One", AuthorID: "author-x",
 		SeriesID: seriesID, SeriesName: "My Series", SeriesOrder: 1, FilePath: "FilePath",
 	})
 	book2 := seedBook(t, a, library.Book{
-		ID: uniqueUsername(t), Title: "Book Two", AuthorID: "author-x",
+		ID: login.UniqueUsername(t), Title: "Book Two", AuthorID: "author-x",
 		SeriesID: seriesID, SeriesName: "My Series", SeriesOrder: 2, FilePath: "FilePath",
 	})
 
@@ -308,8 +309,8 @@ func TestDeleteBook_Success(t *testing.T) {
 	}
 
 	book := seedBook(t, a, library.Book{
-		ID: uniqueUsername(t), Title: "Deletable Book", AuthorID: "author-z",
-		SeriesID: uniqueUsername(t), SeriesName: "Deletable Series", SeriesOrder: 1,
+		ID: login.UniqueUsername(t), Title: "Deletable Book", AuthorID: "author-z",
+		SeriesID: login.UniqueUsername(t), SeriesName: "Deletable Series", SeriesOrder: 1,
 		FilePath: tmpFile,
 	})
 
@@ -390,9 +391,9 @@ func TestDeleteSeries_UnknownSeries(t *testing.T) {
 // it — confirm that protection is reachable through the HTTP handler.
 func TestDeleteSeries_NotEmptyRejected(t *testing.T) {
 	a, token := setup(t)
-	seriesID := uniqueUsername(t)
+	seriesID := login.UniqueUsername(t)
 	seedBook(t, a, library.Book{
-		ID: uniqueUsername(t), Title: "Still Here", AuthorID: "author-v",
+		ID: login.UniqueUsername(t), Title: "Still Here", AuthorID: "author-v",
 		SeriesID: seriesID, SeriesName: "Occupied Series", SeriesOrder: 1, FilePath: "FilePath",
 	})
 
@@ -408,9 +409,9 @@ func TestDeleteSeries_NotEmptyRejected(t *testing.T) {
 
 func TestDeleteSeries_Success(t *testing.T) {
 	a, token := setup(t)
-	seriesID := uniqueUsername(t)
+	seriesID := login.UniqueUsername(t)
 	book := seedBook(t, a, library.Book{
-		ID: uniqueUsername(t), Title: "Solo Book", AuthorID: "author-w",
+		ID: login.UniqueUsername(t), Title: "Solo Book", AuthorID: "author-w",
 		SeriesID: seriesID, SeriesName: "Solo Series", SeriesOrder: 1, FilePath: "FilePath",
 	})
 
@@ -486,15 +487,15 @@ func TestGetManifest_EmptyDB(t *testing.T) {
 
 func TestGetManifest_Success(t *testing.T) {
 	a, token := setup(t)
-	seriesA := uniqueUsername(t)
-	seriesB := uniqueUsername(t)
+	seriesA := login.UniqueUsername(t)
+	seriesB := login.UniqueUsername(t)
 
 	bookA := seedBook(t, a, library.Book{
-		ID: uniqueUsername(t), Title: "A1", AuthorID: "author-a",
+		ID: login.UniqueUsername(t), Title: "A1", AuthorID: "author-a",
 		SeriesID: seriesA, SeriesName: "Series A", SeriesOrder: 1, FilePath: "FilePath",
 	})
 	bookB := seedBook(t, a, library.Book{
-		ID: uniqueUsername(t), Title: "B1", AuthorID: "author-b",
+		ID: login.UniqueUsername(t), Title: "B1", AuthorID: "author-b",
 		SeriesID: seriesB, SeriesName: "Series B", SeriesOrder: 1, FilePath: "FilePath",
 	})
 
@@ -620,9 +621,9 @@ func TestUpdateSeriesName_UnknownSeries(t *testing.T) {
 
 func TestUpdateSeriesName_Success(t *testing.T) {
 	a, token := setup(t)
-	seriesID := uniqueUsername(t)
+	seriesID := login.UniqueUsername(t)
 	seedBook(t, a, library.Book{
-		ID: uniqueUsername(t), Title: "Renamed Series Book", AuthorID: "author-u",
+		ID: login.UniqueUsername(t), Title: "Renamed Series Book", AuthorID: "author-u",
 		SeriesID: seriesID, SeriesName: "Old Name", SeriesOrder: 1, FilePath: "FilePath",
 	})
 

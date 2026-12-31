@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/alexedwards/argon2id"
-	"github.com/book_legion-tribune_logistica/internal/storage" // import your Storage interface
+	"github.com/book_legion-tribune_logistica/internal/storage"
 )
 
 type User struct {
@@ -44,89 +44,16 @@ func NewUser(username string, password string, pin string) (User, error) {
 	return user, nil
 }
 
-func InsertUser(store storage.Storage, user User) error {
-	row := map[string]interface{}{
-		"username":      user.Username,
-		"password_hash": user.PasswordHash,
-		"pin":           user.Pin,
-		"refresh_token": user.refreshToken,
-	}
-	return store.Insert("users", "username", row)
-}
-
-func InsertUserAccess(store *storage.SQLStorage, user User, bookID string) error {
-	_, err := store.DB.Exec(`
-		INSERT INTO user_access (book_id, user_id)
-		VALUES (?, ?)
-	`, bookID, user.Username)
-
-	return err
-}
-
-func UserHasAccess(store *storage.SQLStorage, userName, bookID string) (bool, error) {
-	var hasAccess bool
-
-	err := store.DB.QueryRow(`
-		SELECT
-			NOT EXISTS (
-				SELECT 1
-				FROM user_access
-				WHERE book_id = ?
-			)
-			OR EXISTS (
-				SELECT 1
-				FROM user_access
-				WHERE book_id = ?
-					AND user_id = ?
-			)
-	`, bookID, bookID, userName).Scan(&hasAccess)
-
-	return hasAccess, err
-}
-
-func getUser(store storage.Storage, username string) (User, error) {
-	rows, err := store.Query("users", map[string]interface{}{"username": username})
-	if err != nil {
-		return User{}, err
-	}
-	if len(rows) == 0 {
-		return User{}, fmt.Errorf("user not found")
-	}
-	if len(rows) > 1 {
-		return User{}, fmt.Errorf("multiple users found")
-	}
-
-	return User{
-		Username:     username,
-		PasswordHash: rows[0]["password_hash"].(string),
-		refreshToken: rows[0]["refresh_token"].(string),
-		authToken:    "",
-		Pin:          rows[0]["pin"].(string),
-	}, nil
-}
-
-func ChangeUserPIN(store *storage.SQLStorage, username, pin string) error {
-	_, err := store.DB.Exec(`
-		UPDATE users
-		SET pin = ?
-		WHERE username = ?
-	`, pin, username)
-
-	return err
-}
-
-// verifyPassword checks password against argon2id hash
 func verifyPassword(password, hash string) bool {
 	match, err := argon2id.ComparePasswordAndHash(password, hash)
 	if err != nil {
-		// Treat any error as verification failure
 		return false
 	}
 	return match
 }
 
-func VerifyUserLogin(username, password string, storage storage.Storage) (User, error) {
-	user, err := getUser(storage, username)
+func VerifyUserLogin(username, password string, store *storage.SQLStorage) (User, error) {
+	user, err := getUser(store, username)
 	if err != nil {
 		return User{}, err
 	}
@@ -137,7 +64,7 @@ func VerifyUserLogin(username, password string, storage storage.Storage) (User, 
 
 	user.refreshToken = GenerateRandomToken(32)
 	user.authToken = GenerateRandomToken(32)
-	err = InsertUser(storage, user)
+	err = saveRefreshToken(store, user)
 	if err != nil {
 		return User{}, err
 	}
@@ -156,7 +83,6 @@ type SessionStore struct {
 	refreshTtl     time.Duration
 	byAuthToken    map[string]*Session
 	byUser         map[string]string
-	byGetToken     map[string]string
 	byRefreshToken map[string]string
 }
 
@@ -166,23 +92,8 @@ func newSessionStore(authTtl time.Duration, refreshTtl time.Duration) *SessionSt
 		refreshTtl:     refreshTtl,
 		byAuthToken:    make(map[string]*Session),
 		byUser:         make(map[string]string),
-		byGetToken:     make(map[string]string),
 		byRefreshToken: make(map[string]string),
 	}
-}
-
-func getSessionByGetToken(token string) (*Session, error) {
-	authToken, exists := sessionStore.byGetToken[token]
-	if !exists {
-		return nil, fmt.Errorf("No session")
-	}
-
-	session, exists := sessionStore.byAuthToken[authToken]
-	if !exists {
-		return nil, fmt.Errorf("invalid session")
-	}
-
-	return session, nil
 }
 
 func getSessionByUser(username string) (*Session, error) {
@@ -251,26 +162,12 @@ func SetAuthTokenTTL(ttl time.Duration) {
 	sessionStore.authTtl = ttl
 }
 
-func NewUserSession(username string, password string, storage storage.Storage) (User, error) {
-	user, err := VerifyUserLogin(username, password, storage)
+func NewUserSession(username string, password string, store *storage.SQLStorage) (User, error) {
+	user, err := VerifyUserLogin(username, password, store)
 	if err != nil {
 		return User{}, err
 	}
 	return newSession(user, sessionStore), nil
-}
-
-func VerifyGetSession(verifyGetToken string) (bool, error) {
-	auth, exists := sessionStore.byGetToken[verifyGetToken]
-	if !exists {
-		return false, fmt.Errorf("invalid get token")
-	}
-
-	_, err := VerifyUserSession(auth)
-	if err != nil {
-		return false, fmt.Errorf("expired get token")
-	}
-
-	return true, nil
 }
 
 func VerifyUserSession(verifyAuthToken string) (User, error) {
@@ -347,4 +244,25 @@ func GenerateRandomToken(length int) string {
 	b := make([]byte, length)
 	_, _ = rand.Read(b)
 	return base64.URLEncoding.EncodeToString(b)
+}
+
+func UserHasAccess(user User, pin string, bookID string, store *storage.SQLStorage) (bool, error) {
+	userAccess, err := UserNameHasAccess(store, user.Username, bookID)
+	if err != nil {
+		return false, err
+	}
+	allAccess, err := AllHaveAccess(store, bookID)
+	if err != nil {
+		return false, err
+	}
+
+	if allAccess {
+		return true, nil
+	}
+
+	if userAccess {
+		return user.Pin == pin, nil
+	}
+
+	return false, nil
 }
