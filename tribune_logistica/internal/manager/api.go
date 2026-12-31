@@ -1,4 +1,4 @@
-package api
+package manager
 
 import (
 	"context"
@@ -8,14 +8,31 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/gorilla/websocket"
 
 	"github.com/book_legion-tribune_logistica/internal/epub"
 	"github.com/book_legion-tribune_logistica/internal/login"
+	"github.com/book_legion-tribune_logistica/internal/storage"
 	types "github.com/book_legion-tribune_logistica/internal/types"
 )
 
 const writeWait = 5 * time.Second
+
+func UseAudio(r chi.Router, store *storage.SQLStorage, organizer *Organizer) error {
+	h := &audioHandler{
+		DB:      store,
+		Manager: organizer,
+	}
+
+	r.Get("/ws/audio/{bookID}", h.AudioSocket)
+	return nil
+}
+
+type audioHandler struct {
+	DB      *storage.SQLStorage
+	Manager *Organizer
+}
 
 var wsUpgrader = websocket.Upgrader{
 	ReadBufferSize:  4096,
@@ -102,7 +119,7 @@ func isNaturalProgress(tracker wsAudioHeader, msg wsAudioHeader) bool {
 // supports one active playback session at a time across the whole API
 // instance, not one per user. Flagging again in case that's not the
 // intent long-term.
-func (api *API) AudioSocket(w http.ResponseWriter, r *http.Request) {
+func (api *audioHandler) AudioSocket(w http.ResponseWriter, r *http.Request) {
 	log.Printf("[audio] Loading audio socket")
 	bookID := r.PathValue("bookID")
 	if bookID == "" {

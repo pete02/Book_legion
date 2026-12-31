@@ -1,4 +1,4 @@
-package tts
+package manager
 
 import (
 	"bytes"
@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/book_legion-tribune_logistica/internal/manager"
 	"github.com/book_legion-tribune_logistica/internal/types"
 )
 
@@ -22,7 +21,7 @@ type ttsRequest struct {
 	Voice string `json:"voice"`
 }
 
-func MockAudioFetcher() manager.AudioFetcher {
+func MockAudioFetcher() AudioFetcher {
 	return func(ctx context.Context, chunk types.TextChunk) (types.AudioChunk, bool) {
 		if err := ctx.Err(); err != nil {
 			return types.AudioChunk{}, false
@@ -34,7 +33,7 @@ func MockAudioFetcher() manager.AudioFetcher {
 	}
 }
 
-func RealAudioFetcher(baseURL string) manager.AudioFetcher {
+func RealAudioFetcher(baseURL string) AudioFetcher {
 	client := &http.Client{}
 	url := strings.TrimRight(baseURL, "/")
 

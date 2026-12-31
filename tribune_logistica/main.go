@@ -12,9 +12,9 @@ import (
 
 	"github.com/book_legion-tribune_logistica/internal/api"
 	"github.com/book_legion-tribune_logistica/internal/epub"
+	"github.com/book_legion-tribune_logistica/internal/login"
 	"github.com/book_legion-tribune_logistica/internal/manager"
 	"github.com/book_legion-tribune_logistica/internal/storage"
-	"github.com/book_legion-tribune_logistica/internal/tts"
 	"github.com/book_legion-tribune_logistica/internal/types"
 	// replace with actual module path
 )
@@ -63,18 +63,24 @@ func main() {
 	}
 
 	var audioBuilder manager.AudioFetcher
-	if config.TTSBackend == TTSMock {
-		audioBuilder = tts.MockAudioFetcher()
-	} else {
-		audioBuilder = tts.RealAudioFetcher(config.TTSAPIURL)
-	}
-	manager := manager.NewOrganizer(textBuilder, audioBuilder, 10)
 
-	api := api.New(manager, storage)
+	if config.TTSBackend == TTSMock {
+		audioBuilder = manager.MockAudioFetcher()
+	} else {
+		audioBuilder = manager.RealAudioFetcher(config.TTSAPIURL)
+	}
+
+	organizer := manager.NewOrganizer(textBuilder, audioBuilder, 10)
+
+	api := api.New(organizer, storage)
 
 	r := chi.NewRouter()
+
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(noCache)
+		login.UseLogin(r, storage)
+		manager.UseAudio(r, storage, organizer)
+
 		r.With(api.AccessCheck).Get("/manifest", api.GetManifest)
 
 		// Book endpoints
@@ -97,14 +103,6 @@ func main() {
 
 		r.With(api.AccessCheck).Get("/cursors/{bookID}", api.GetCursor)
 		r.With(api.AccessCheck).Post("/cursors/save", api.SaveCursor)
-
-		r.Get("/audio/{bookID}", api.AudioSocket)
-
-		r.Post("/register", api.RegisterUser)
-		r.Post("/login", api.LoginUser)
-		r.Post("/changepin", api.ChangePin)
-		r.Post("/refreshtoken", api.RefreshTokenHandler)
-
 		r.With(api.WriteAccess).Post("/savebook", api.SaveBook)
 
 		r.With(api.WriteAccess).Post(

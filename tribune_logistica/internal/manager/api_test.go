@@ -1,4 +1,4 @@
-package api
+package manager
 
 import (
 	"net/http"
@@ -8,9 +8,15 @@ import (
 	"testing"
 
 	"github.com/book_legion-tribune_logistica/internal/login"
+	"github.com/book_legion-tribune_logistica/internal/storage"
 	"github.com/go-chi/chi/v5"
 	"github.com/gorilla/websocket"
 )
+
+func NewTestAPI(t *testing.T) *audioHandler {
+	t.Helper()
+	return &audioHandler{DB: storage.SetupTestDB(t)}
+}
 
 // ---------------------------------------------------------------------
 // isNaturalProgress
@@ -120,7 +126,7 @@ func TestDeliveryTracker_ConcurrentAccess(t *testing.T) {
 // one AuthCheck -> login.VerifyUserSession will accept.
 
 func TestAudioSocket_MethodNotAllowed(t *testing.T) {
-	a := &API{}
+	a := &audioHandler{}
 
 	r := chi.NewRouter()
 	r.Get("/api/v1/audio/{bookID}", a.AudioSocket)
@@ -143,7 +149,7 @@ func TestAudioSocket_MethodNotAllowed(t *testing.T) {
 	}
 }
 
-func newAudioTestServer(t *testing.T, a *API) *httptest.Server {
+func newAudioTestServer(t *testing.T, a *audioHandler) *httptest.Server {
 	t.Helper()
 
 	r := chi.NewRouter()
@@ -232,7 +238,7 @@ func TestAudioSocket_WrongAuthScheme(t *testing.T) {
 func TestAudioSocket_MissingBookID(t *testing.T) {
 	a := NewTestAPI(t)
 	username := login.UniqueUsername(t)
-	token := LoginAndGetToken(t, a, username, "a-real-password-123")
+	token := login.LoginAndGetToken(t, a.DB, username, "a-real-password-123")
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/audio/?token="+token, nil)
 
@@ -253,7 +259,7 @@ func TestAudioSocket_MissingBookID(t *testing.T) {
 func TestAudioSocket_UnknownCursor(t *testing.T) {
 	a := NewTestAPI(t)
 	username := login.UniqueUsername(t)
-	token := LoginAndGetToken(t, a, username, "another-real-password-456")
+	token := login.LoginAndGetToken(t, a.DB, username, "another-real-password-456")
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/audio/does-not-exist?token="+token, nil)
 	req.SetPathValue("book_id", "does-not-exist")
