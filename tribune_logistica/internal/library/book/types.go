@@ -1,9 +1,4 @@
-package library
-
-type Series struct {
-	ID   string `json:"series_id"`
-	Name string `json:"series_name"`
-}
+package book
 
 type Book struct {
 	ID             string   `json:"id"`
@@ -31,14 +26,4 @@ type BookUpdate struct {
 	SeriesOrder *float64 `json:"series_order"`
 	Description *string  `json:"description"`
 	Subject     *string  `json:"subject"`
-}
-
-type ManifestEntry struct {
-	SeriesID    string `json:"series_id"`
-	SeriesName  string `json:"series_name"`
-	FirstBookID string `json:"first_book_id"`
-}
-
-type Manifest struct {
-	Series []ManifestEntry `json:"series"`
 }
