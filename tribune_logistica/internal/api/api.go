@@ -75,23 +75,6 @@ func (a *API) AccessCheck(next http.Handler) http.Handler {
 		ctx := context.WithValue(r.Context(), userContextKey, user)
 		ctx = context.WithValue(ctx, ownerContextKey, owner)
 
-		if bookID := r.PathValue("bookID"); bookID != "" {
-			var ownerName string
-			if owner != nil {
-				ownerName = *owner
-			}
-
-			access, err := login.UserHasAccess(a.DB, ownerName, bookID)
-			if !access || err != nil {
-				log.Printf(
-					"[AccessCheck Middleware] No access for user %v and book %v: %v\n",
-					user.Username, bookID, err,
-				)
-				http.Error(w, "Book not found", http.StatusNotFound)
-				return
-			}
-		}
-
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

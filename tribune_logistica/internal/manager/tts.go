@@ -43,13 +43,13 @@ func RealAudioFetcher(baseURL string) AudioFetcher {
 			Voice: "sofia",
 		})
 		if err != nil {
-			log.Printf("[tts] failed to marshal request for chunk %s: %v", chunk.Id, err)
+			log.Printf("[tts] failed to marshal request for chunk %s: %v", chunk.Id.ID, err)
 			return types.AudioChunk{}, false
 		}
 		log.Printf("[tts] Sending payload: %v to: %s\n", string(payload), url)
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
 		if err != nil {
-			log.Printf("[tts] failed to build request for chunk %s: %v", chunk.Id, err)
+			log.Printf("[tts] failed to build request for chunk %s: %v", chunk.Id.ID, err)
 			return types.AudioChunk{}, false
 		}
 		req.Header.Set("Content-Type", "application/json")
@@ -57,9 +57,9 @@ func RealAudioFetcher(baseURL string) AudioFetcher {
 		resp, err := client.Do(req)
 		if err != nil {
 			if ctx.Err() != nil {
-				log.Printf("[tts] chunk %s cancelled: %v", chunk.Id, ctx.Err())
+				log.Printf("[tts] chunk %s cancelled: %v", chunk.Id.ID, ctx.Err())
 			} else {
-				log.Printf("[tts] request failed for chunk %s: %v", chunk.Id, err)
+				log.Printf("[tts] request failed for chunk %s: %v", chunk.Id.ID, err)
 			}
 			return types.AudioChunk{}, false
 		}
@@ -67,13 +67,13 @@ func RealAudioFetcher(baseURL string) AudioFetcher {
 
 		if resp.StatusCode != http.StatusOK {
 			msg, _ := io.ReadAll(resp.Body)
-			log.Printf("[tts] backend returned %d for chunk %s: %s", resp.StatusCode, chunk.Id, msg)
+			log.Printf("[tts] backend returned %d for chunk %s: %s", resp.StatusCode, chunk.Id.ID, msg)
 			return types.AudioChunk{}, false
 		}
 
 		data, err := io.ReadAll(resp.Body)
 		if err != nil {
-			log.Printf("[tts] failed to read audio for chunk %s: %v", chunk.Id, err)
+			log.Printf("[tts] failed to read audio for chunk %s: %v", chunk.Id.ID, err)
 			return types.AudioChunk{}, false
 		}
 

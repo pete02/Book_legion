@@ -57,7 +57,7 @@ type handler struct {
 }
 
 func UseLogin(r chi.Router, store *storage.SQLStorage) error {
-	if err := createTables(store); err != nil {
+	if err := CreateTables(store); err != nil {
 		return fmt.Errorf("creating login tables: %w", err)
 	}
 

@@ -10,10 +10,16 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+func setupTestDB(t *testing.T) *storage.SQLStorage {
+	store := storage.SetupTestDB(t)
+	CreateTables(store)
+	return store
+}
+
 func setupTestUser(t *testing.T) (*storage.SQLStorage, User, string) {
 	t.Helper() // marks this as a helper for nicer test output
 
-	store := storage.SetupTestDB(t)
+	store := setupTestDB(t)
 	password := "mysecretpasswords"
 
 	user, _ := NewUser("pete", password, "0000")
@@ -21,7 +27,6 @@ func setupTestUser(t *testing.T) (*storage.SQLStorage, User, string) {
 	if err := InsertUser(store, user); err != nil {
 		t.Fatalf("InsertUser failed: %v", err)
 	}
-
 	return store, user, password
 }
 
@@ -222,7 +227,7 @@ func TestVerifyAuthToken_InvalidToken(t *testing.T) {
 
 func TestRefreshTokenPersistence(t *testing.T) {
 	// 2️⃣ Create first store and insert user
-	store1 := storage.SetupTestDB(t)
+	store1 := setupTestDB(t)
 
 	password := "mypassword"
 	passwordHash, err := argon2id.CreateHash(password, argon2id.DefaultParams)
@@ -284,7 +289,7 @@ func TestRefreshAuthTokenWithIncorrectUsername(t *testing.T) {
 func setupMultipleUsers(t *testing.T, usernames []string) (*storage.SQLStorage, map[string]string) {
 	t.Helper() // marks this as a helper for nicer test output
 
-	store := storage.SetupTestDB(t)
+	store := setupTestDB(t)
 	passwords := make(map[string]string)
 
 	for _, u := range usernames {
@@ -411,7 +416,7 @@ func TestMultiUserTokenExpiry(t *testing.T) {
 }
 
 func TestChangeUserPIN(t *testing.T) {
-	store := storage.SetupTestDB(t)
+	store := setupTestDB(t)
 
 	user := User{
 		Username:     "alice",

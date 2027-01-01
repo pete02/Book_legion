@@ -27,7 +27,7 @@ func newTestServer(t *testing.T) testServer {
 
 	t.Setenv("TRIBUNE_LOGISTICA_ADMIN_TOKEN", testAdminToken)
 
-	store := storage.SetupTestDB(t)
+	store := setupTestDB(t)
 	router := chi.NewRouter()
 
 	if err := UseLogin(router, store); err != nil {
@@ -235,7 +235,7 @@ func TestRegister_RejectsEveryTokenWhenAdminTokenIsUnset(t *testing.T) {
 
 	router := chi.NewRouter()
 
-	store := storage.SetupTestDB(t)
+	store := setupTestDB(t)
 
 	if err := UseLogin(router, store); err != nil {
 		t.Fatalf("failed to configure login routes: %v", err)

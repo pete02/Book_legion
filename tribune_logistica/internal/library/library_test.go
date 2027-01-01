@@ -1,12 +1,11 @@
 package library
 
 import (
-	"database/sql"
-
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/book_legion-tribune_logistica/internal/login"
 	"github.com/book_legion-tribune_logistica/internal/storage"
 	_ "modernc.org/sqlite"
 )
@@ -14,22 +13,8 @@ import (
 func setupTestDB(t *testing.T) *storage.SQLStorage {
 	t.Helper()
 
-	db, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatalf("failed to open test database: %v", err)
-	}
-
-	db.SetMaxOpenConns(1)
-
-	store, err := storage.NewSQLStorage(db)
-	if err != nil {
-		db.Close()
-		t.Fatalf("failed to create SQL storage: %v", err)
-	}
-
-	t.Cleanup(func() {
-		db.Close()
-	})
+	store := storage.SetupTestDB(t)
+	login.CreateTables(store)
 
 	return store
 }

@@ -8,7 +8,7 @@ import (
 	"github.com/book_legion-tribune_logistica/internal/storage"
 )
 
-func createTables(store *storage.SQLStorage) error {
+func CreateTables(store *storage.SQLStorage) error {
 	_, err := store.DB.Exec(`
 		CREATE TABLE IF NOT EXISTS users (
 			username TEXT NOT NULL PRIMARY KEY CHECK (username <> ''),
@@ -29,11 +29,7 @@ func createTables(store *storage.SQLStorage) error {
 }
 
 func InsertUser(store *storage.SQLStorage, user User) error {
-	err := createTables(store)
-	if err != nil {
-		return err
-	}
-	_, err = store.DB.Exec(`
+	_, err := store.DB.Exec(`
 		INSERT INTO users (username, password_hash, pin, refresh_token)
 		VALUES (?, ?, ?, ?)
 	`, user.Username, user.PasswordHash, user.Pin, user.refreshToken)
@@ -90,7 +86,7 @@ func AllHaveAccess(store *storage.SQLStorage, bookID string) (bool, error) {
 	var hasAccess bool
 
 	err := store.DB.QueryRow(`
-		NOT EXISTS (
+		SELECT NOT EXISTS (
 			SELECT 1
 			FROM user_access
 			WHERE book_id = ?
@@ -104,7 +100,7 @@ func UserNameHasAccess(store *storage.SQLStorage, userName, bookID string) (bool
 	var hasAccess bool
 
 	err := store.DB.QueryRow(`
-		EXISTS (
+		SELECT EXISTS (
 			SELECT 1
 			FROM user_access
 			WHERE book_id = ?

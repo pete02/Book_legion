@@ -387,7 +387,7 @@ func (api *API) SaveBook(w http.ResponseWriter, r *http.Request) {
 
 	// The user making the change must already have access to the book.
 	// A nonexistent/unrestricted book passes this check.
-	hasAccess, err := login.UserHasAccess(api.DB, user.Username, req.ID)
+	hasAccess, err := login.UserHasAccess(user, user.Pin, req.ID, api.DB)
 	if err != nil {
 		log.Printf("[API] Failed to check book access: %v", err)
 		http.Error(w, "Failed to check book access", http.StatusInternalServerError)

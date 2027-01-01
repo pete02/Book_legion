@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -37,12 +38,26 @@ func seedBook(t *testing.T, a *API, b library.Book) library.Book {
 	if err := library.SaveBook(a.DB, b); err != nil {
 		t.Fatalf("failed to seed book %+v: %v", b, err)
 	}
+
+	if ok, err := login.AllHaveAccess(a.DB, b.ID); !ok || err != nil {
+		t.Fatalf("All do not have access to the books: %s", err)
+	}
 	return b
+}
+
+func jsonBody(t *testing.T, v any) *bytes.Reader {
+	t.Helper()
+
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("marshal JSON body: %v", err)
+	}
+	return bytes.NewReader(b)
 }
 
 func setup(t *testing.T) (*API, string) {
 	api := NewTestAPI(t)
-	SeedUser(t, api, "alice", "password")
+	login.SeedUser(t, api.DB, "alice", "password")
 	user, err := login.NewUserSession("alice", "password", api.DB)
 	if err != nil {
 		t.Fatalf("failed to create user session: %v", err)
@@ -228,7 +243,7 @@ func TestGetSeries_Success(t *testing.T) {
 	}
 
 	var got []library.Book
-	decodeJSON(t, rr, &got)
+	storage.DecodeJSON(t, rr, &got)
 	if len(got) != 2 {
 		t.Fatalf("expected 2 books, got %d: %+v", len(got), got)
 	}
@@ -535,7 +550,7 @@ func fetchManifest(t *testing.T, a *API, token string) library.Manifest {
 		t.Fatalf("fetchManifest: expected %d, got %d: %s", http.StatusOK, rr.Code, rr.Body.String())
 	}
 	var m library.Manifest
-	decodeJSON(t, rr, &m)
+	storage.DecodeJSON(t, rr, &m)
 	return m
 }
 
