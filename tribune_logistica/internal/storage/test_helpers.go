@@ -12,7 +12,7 @@ import (
 func SetupTestDB(t *testing.T) *SQLStorage {
 	t.Helper()
 
-	db, err := sql.Open("sqlite", ":memory:")
+	db, err := sql.Open("sqlite", "file::memory:?_pragma=foreign_keys(1)")
 	if err != nil {
 		t.Fatalf("failed to open test database: %v", err)
 	}
