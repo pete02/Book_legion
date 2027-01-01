@@ -108,31 +108,6 @@ func (s *SQLStorage) setSchemaVersion(version int) error {
 
 func (s *SQLStorage) initSchema() error {
 	_, err := s.DB.Exec(`
-		CREATE TABLE IF NOT EXISTS series (
-			series_id TEXT PRIMARY KEY,
-			series_name TEXT NOT NULL CHECK (series_name <> '')
-		);
-		
-		CREATE TABLE IF NOT EXISTS books (
-			id TEXT PRIMARY KEY,
-			title TEXT NOT NULL CHECK (title <> ''),
-			author_id TEXT,
-			series_id TEXT NOT NULL,
-			series_order INTEGER NOT NULL,
-			file_path TEXT NOT NULL CHECK (file_path <> ''),
-			FOREIGN KEY (series_id) REFERENCES series(series_id)
-		);
-
-		CREATE TABLE IF NOT EXISTS UserCursors (
-			id TEXT PRIMARY KEY,
-			chapter INTEGER NOT NULL,
-			chunk INTEGER NOT NULL,
-			user_id TEXT NOT NULL,
-			book_id TEXT NOT NULL,
-			FOREIGN KEY (user_id) REFERENCES users(username),
-			FOREIGN KEY (book_id) REFERENCES books(id)
-		);
-
 		CREATE TABLE IF NOT EXISTS schema_version (
     		version INTEGER NOT NULL
 		);

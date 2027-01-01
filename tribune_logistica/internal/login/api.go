@@ -93,36 +93,6 @@ func AuthCheck(w http.ResponseWriter, r *http.Request) (User, bool) {
 	return user, true
 }
 
-func (h handler) BookAccessCheck(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user, ok := r.Context().Value(userContextKey).(User)
-		if !ok {
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
-			return
-		}
-
-		bookID := chi.URLParam(r, "bookID")
-		pin := r.Header.Get("Pin")
-
-		if bookID == "" {
-			http.Error(w, "Book ID missing", http.StatusBadRequest)
-			return
-		}
-
-		access, err := UserHasAccess(user, pin, bookID, h.store)
-		if err != nil || !access {
-			log.Printf(
-				"[BookAccessCheck] No access for user %q and book %q: %v",
-				user.Username, bookID, err,
-			)
-			http.Error(w, "Book not found", http.StatusNotFound)
-			return
-		}
-
-		next.ServeHTTP(w, r)
-	})
-}
-
 type contextKey string
 
 const userContextKey contextKey = "user"

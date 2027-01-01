@@ -245,24 +245,3 @@ func GenerateRandomToken(length int) string {
 	_, _ = rand.Read(b)
 	return base64.URLEncoding.EncodeToString(b)
 }
-
-func UserHasAccess(user User, pin string, bookID string, store *storage.SQLStorage) (bool, error) {
-	userAccess, err := UserNameHasAccess(store, user.Username, bookID)
-	if err != nil {
-		return false, err
-	}
-	allAccess, err := AllHaveAccess(store, bookID)
-	if err != nil {
-		return false, err
-	}
-
-	if allAccess {
-		return true, nil
-	}
-
-	if userAccess {
-		return user.Pin == pin, nil
-	}
-
-	return false, nil
-}

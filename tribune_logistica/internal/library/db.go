@@ -6,353 +6,200 @@ import (
 	"fmt"
 
 	"github.com/book_legion-tribune_logistica/internal/storage"
+	"github.com/google/uuid"
 )
 
-const BooksTable = "books"
-const SeriesTable = "series"
-const UserAccessTable = "user_access"
+func CreateTables(store *storage.SQLStorage) error {
+	_, err := store.DB.Exec(`
+		CREATE TABLE IF NOT EXISTS series (
+			series_id TEXT PRIMARY KEY,
+			series_name TEXT NOT NULL CHECK (series_name <> '')
+		);
+		
+		CREATE TABLE IF NOT EXISTS books (
+			id              TEXT PRIMARY KEY,
+			title           TEXT NOT NULL CHECK (title <> ''),
+			author          TEXT NOT NULL DEFAULT '',
+			identifier      TEXT NOT NULL DEFAULT '',
+			series_id       TEXT REFERENCES series(id) ON DELETE SET NULL,
+			series_order    REAL,
+			description     TEXT NOT NULL DEFAULT '',
+			subject         TEXT NOT NULL DEFAULT '',
+			chapter_count   INTEGER NOT NULL CHECK (chapter_count >= 0),
+			profile_version INTEGER NOT NULL,
+			opf_path        TEXT NOT NULL CHECK (opf_path <> ''),
+			file_path       TEXT NOT NULL UNIQUE CHECK (file_path <> ''),
+			content_hash    TEXT NOT NULL UNIQUE
+		);
+		
+		CREATE TABLE IF NOT EXISTS user_books (
+			user_id TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+			book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+			PRIMARY KEY (user_id, book_id)
+		);
 
-func loadBookRow(store *storage.SQLStorage, id string, userID *string) (Book, error) {
-	var entry Book
+		CREATE TABLE IF NOT EXISTS user_cursors (
+			user_id TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+			book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+			chapter INTEGER NOT NULL,
+			chunk   INTEGER NOT NULL,
+			PRIMARY KEY (user_id, book_id)
+		);
+	`)
 
-	err := store.DB.QueryRow(
-		`
-		SELECT
-			b.id,
-			b.title,
-			b.author_id,
-			b.series_id,
-			s.series_name,
-			b.series_order,
-			b.file_path
-		FROM `+BooksTable+` b
-		JOIN `+SeriesTable+` s
-			ON b.series_id = s.series_id
-		WHERE
-			b.id = ?
-			AND (
-				(
-					? IS NULL
-					AND NOT EXISTS (
-						SELECT 1
-						FROM `+UserAccessTable+` a
-						WHERE a.book_id = b.id
-					)
-				)
-				OR (
-					? IS NOT NULL
-					AND EXISTS (
-						SELECT 1
-						FROM `+UserAccessTable+` a
-						WHERE a.book_id = b.id
-							AND a.user_id = ?
-					)
-				)
-			)
-		`,
-		id,
-		userID,
-		userID,
-		userID,
-	).Scan(
-		&entry.ID,
-		&entry.Title,
-		&entry.AuthorID,
-		&entry.SeriesID,
-		&entry.SeriesName,
-		&entry.SeriesOrder,
-		&entry.FilePath,
-	)
-
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return Book{}, fmt.Errorf("book not found: %s", id)
-		}
-		return Book{}, err
-	}
-
-	return entry, nil
-}
-
-func loadBookRowAuth(store *storage.SQLStorage, id string) (Book, error) {
-	var entry Book
-
-	err := store.DB.QueryRow(
-		`
-		SELECT
-			b.id,
-			b.title,
-			b.author_id,
-			b.series_id,
-			s.series_name,
-			b.series_order,
-			b.file_path
-		FROM `+BooksTable+` b
-		JOIN `+SeriesTable+` s
-			ON b.series_id = s.series_id
-		WHERE
-			b.id = ?
-		`,
-		id,
-	).Scan(
-		&entry.ID,
-		&entry.Title,
-		&entry.AuthorID,
-		&entry.SeriesID,
-		&entry.SeriesName,
-		&entry.SeriesOrder,
-		&entry.FilePath,
-	)
-
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return Book{}, fmt.Errorf("book not found: %s", id)
-		}
-		return Book{}, err
-	}
-
-	return entry, nil
-}
-
-func saveBookRow(store *storage.SQLStorage, b Book) error {
-	return store.Insert("books", "id", map[string]interface{}{
-		"id":           b.ID,
-		"title":        b.Title,
-		"author_id":    b.AuthorID,
-		"series_id":    b.SeriesID,
-		"series_order": b.SeriesOrder,
-		"file_path":    b.FilePath,
-		// series_name removed
-	})
-}
-
-func saveSeriesRow(store *storage.SQLStorage, entry SeriesEntry) error {
-	return store.Insert("series", "series_id", map[string]interface{}{
-		"series_id":   entry.SeriesID,
-		"series_name": entry.SeriesName,
-	})
-}
-
-func loadSeriesRow(store *storage.SQLStorage, seriesID string, userID *string) ([]Book, error) {
-	rows, err := store.DB.Query(
-		`
-		SELECT
-			b.id,
-			b.title,
-			b.author_id,
-			b.series_id,
-			s.series_name,
-			b.series_order,
-			b.file_path
-		FROM `+BooksTable+` b
-		JOIN `+SeriesTable+` s
-			ON b.series_id = s.series_id
-		WHERE
-			b.series_id = ?
-			AND (
-				(
-					? IS NULL
-					AND NOT EXISTS (
-						SELECT 1
-						FROM `+UserAccessTable+` a
-						WHERE a.book_id = b.id
-					)
-				)
-				OR EXISTS (
-					SELECT 1
-					FROM `+UserAccessTable+` a
-					WHERE a.book_id = b.id
-						AND a.user_id = ?
-				)
-			)
-		ORDER BY b.series_order ASC
-		`,
-		seriesID,
-		userID,
-		userID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var books []Book
-
-	for rows.Next() {
-		var book Book
-
-		if err := rows.Scan(
-			&book.ID,
-			&book.Title,
-			&book.AuthorID,
-			&book.SeriesID,
-			&book.SeriesName,
-			&book.SeriesOrder,
-			&book.FilePath,
-		); err != nil {
-			return nil, err
-		}
-
-		books = append(books, book)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	if len(books) == 0 {
-		return nil, fmt.Errorf("series not found: %s", seriesID)
-	}
-
-	return books, nil
-}
-
-func loadManifest(store *storage.SQLStorage, userID *string) (Manifest, error) {
-	rows, err := store.DB.Query(
-		`
-		SELECT
-			s.series_id,
-			s.series_name,
-			b.id AS first_book_id
-		FROM `+SeriesTable+` s
-		JOIN `+BooksTable+` b
-			ON b.id = (
-				SELECT b2.id
-				FROM `+BooksTable+` b2
-				WHERE
-					b2.series_id = s.series_id
-					AND (
-						(
-							? IS NULL
-							AND NOT EXISTS (
-								SELECT 1
-								FROM `+UserAccessTable+` a
-								WHERE a.book_id = b2.id
-							)
-						)
-						OR EXISTS (
-							SELECT 1
-							FROM `+UserAccessTable+` a
-							WHERE a.book_id = b2.id
-								AND a.user_id = ?
-						)
-					)
-				ORDER BY b2.series_order ASC
-				LIMIT 1
-			)
-		ORDER BY s.series_id
-		`,
-		userID,
-		userID,
-	)
-
-	if err != nil {
-		return Manifest{}, err
-	}
-
-	defer rows.Close()
-
-	var manifest Manifest
-
-	for rows.Next() {
-		var entry SeriesEntry
-
-		err := rows.Scan(
-			&entry.SeriesID,
-			&entry.SeriesName,
-			&entry.FirstBookID,
-		)
-		if err != nil {
-			return Manifest{}, err
-		}
-
-		manifest.Series = append(manifest.Series, entry)
-	}
-
-	if err := rows.Err(); err != nil {
-		return Manifest{}, err
-	}
-
-	return manifest, nil
-}
-
-func deleteSeriesRow(store *storage.SQLStorage, id string) error {
-	_, err := store.DB.Exec(
-		"DELETE FROM "+SeriesTable+" WHERE series_id = ?",
-		id,
-	)
 	return err
 }
 
-func deleteBookRow(store *storage.SQLStorage, id string) error {
-	_, err := store.DB.Exec(
-		"DELETE FROM "+BooksTable+" WHERE id = ?",
-		id,
-	)
-	return err
+var ErrNotFound = errors.New("not found")
+
+const bookColumns = `
+	b.id, b.title, b.author, b.identifier, b.series_id, b.series_order,
+	b.description, b.subject, b.chapter_count, b.profile_version,
+	b.opf_path, b.file_path, b.content_hash`
+
+type rowScanner interface {
+	Scan(dest ...any) error
 }
 
-func loadAllBookRows(store *storage.SQLStorage) ([]Book, error) {
-	rows, err := store.DB.Query(
-		`
-		SELECT
-			b.id,
-			b.title,
-			b.author_id,
-			b.series_id,
-			s.series_name,
-			b.series_order,
-			b.file_path
-		FROM ` + BooksTable + ` b
-		JOIN ` + SeriesTable + ` s
-			ON b.series_id = s.series_id
-		ORDER BY b.series_id, b.series_order ASC
-		`,
+func scanBook(row rowScanner) (Book, error) {
+	var b Book
+	err := row.Scan(
+		&b.ID, &b.Title, &b.Author, &b.Identifier, &b.SeriesID, &b.SeriesOrder,
+		&b.Description, &b.Subject, &b.ChapterCount, &b.ProfileVersion,
+		&b.OPFPath, &b.FilePath, &b.ContentHash,
 	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Book{}, ErrNotFound
+	}
 	if err != nil {
-		return nil, err
+		return Book{}, fmt.Errorf("scan book: %w", err)
 	}
-	defer rows.Close()
-
-	var books []Book
-
-	for rows.Next() {
-		var book Book
-
-		err := rows.Scan(
-			&book.ID,
-			&book.Title,
-			&book.AuthorID,
-			&book.SeriesID,
-			&book.SeriesName,
-			&book.SeriesOrder,
-			&book.FilePath,
-		)
-		if err != nil {
-			return nil, err
-		}
-
-		books = append(books, book)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return books, nil
+	return b, nil
 }
 
-func asInt(v interface{}) (int, error) {
-	switch t := v.(type) {
-	case int:
-		return t, nil
-	case int32:
-		return int(t), nil
-	case int64:
-		return int(t), nil
-	case float64:
-		return int(t), nil
-	default:
-		return 0, fmt.Errorf("cannot convert %T to int", v)
+const canModify = `(
+	NOT EXISTS (SELECT 1 FROM user_books ub WHERE ub.book_id = b.id)
+	OR EXISTS (SELECT 1 FROM user_books ub WHERE ub.book_id = b.id AND ub.user_id = ?)
+)`
+
+func readBookAdmin(store *storage.SQLStorage, bookID string) (Book, error) {
+	row := store.DB.QueryRow(
+		`SELECT `+bookColumns+` FROM books b WHERE b.id = ?`, bookID)
+	return scanBook(row)
+}
+
+func readBookAnonymous(store *storage.SQLStorage, bookID string) (Book, error) {
+	row := store.DB.QueryRow(
+		`SELECT `+bookColumns+` FROM books b WHERE b.id = ? AND NOT EXISTS 
+		(SELECT 1 FROM user_books ub WHERE ub.book_id = b.id )`, bookID)
+	return scanBook(row)
+}
+
+func readBookUser(store *storage.SQLStorage, bookID string, userID string) (Book, error) {
+	row := store.DB.QueryRow(
+		`SELECT `+bookColumns+` FROM books b WHERE b.id = ? AND EXISTS
+		(SELECT 1 FROM user_books ub WHERE ub.book_id = b.id AND ub.user_id=? )`, bookID, userID)
+	return scanBook(row)
+}
+
+// An empty userID inserts a book with no owners (anonymous access).
+func insertBook(store *storage.SQLStorage, b Book, seriesName, userID string) error {
+	tx, err := store.DB.Begin()
+	if err != nil {
+		return err
 	}
+	defer tx.Rollback()
+
+	seriesID, err := ensureSeries(tx, seriesName)
+	if err != nil {
+		return err
+	}
+
+	_, err = tx.Exec(`
+		INSERT INTO books (id, title, author, identifier, series_id, series_order,
+			description, subject, chapter_count, profile_version,
+			opf_path, file_path, content_hash)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		b.ID, b.Title, b.Author, b.Identifier, seriesID, b.SeriesOrder,
+		b.Description, b.Subject, b.ChapterCount, b.ProfileVersion,
+		b.OPFPath, b.FilePath, b.ContentHash)
+	if err != nil {
+		return fmt.Errorf("insert book: %w", err)
+	}
+
+	if userID != "" {
+		_, err = tx.Exec(`INSERT INTO user_books (user_id, book_id) VALUES (?, ?)`, userID, b.ID)
+		if err != nil {
+			return fmt.Errorf("grant access: %w", err)
+		}
+	}
+	return tx.Commit()
+}
+
+func updateBook(store *storage.SQLStorage, bookID, userID string, u BookUpdate) error {
+	tx, err := store.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var seriesID *string
+	if u.SeriesName != nil {
+		if seriesID, err = ensureSeries(tx, *u.SeriesName); err != nil {
+			return err
+		}
+	}
+
+	res, err := tx.Exec(`
+		UPDATE books AS b SET
+			title        = COALESCE(?, title),
+			author       = COALESCE(?, author),
+			series_id    = CASE WHEN ? THEN ? ELSE series_id END,
+			series_order = COALESCE(?, series_order),
+			description  = COALESCE(?, description),
+			subject      = COALESCE(?, subject)
+		WHERE b.id = ? AND `+canModify,
+		u.Title, u.Author, u.SeriesName != nil, seriesID, u.SeriesOrder,
+		u.Description, u.Subject, bookID, userID)
+	if err != nil {
+		return fmt.Errorf("update book: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return tx.Commit()
+}
+
+// Returns the file path so the caller can remove the file.
+func deleteBook(store *storage.SQLStorage, bookID, userID string) (string, error) {
+	var path string
+	err := store.DB.QueryRow(
+		`DELETE FROM books AS b WHERE b.id = ? AND `+canModify+`
+		RETURNING file_path`,
+		bookID, userID).Scan(&path)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return path, err
+}
+
+// An empty name means no series (NULL).
+func ensureSeries(tx *sql.Tx, name string) (*string, error) {
+	if name == "" {
+		return nil, nil
+	}
+	var id string
+	err := tx.QueryRow(`
+		INSERT INTO series (id, name) VALUES (?, ?)
+		ON CONFLICT (name) DO UPDATE SET name = series.name
+		RETURNING id`,
+		uuid.NewString(), name).Scan(&id)
+	if err != nil {
+		return nil, fmt.Errorf("ensure series: %w", err)
+	}
+	return &id, nil
 }

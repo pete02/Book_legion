@@ -16,14 +16,6 @@ func CreateTables(store *storage.SQLStorage) error {
 			pin TEXT NOT NULL CHECK (pin <> ''),
 			refresh_token TEXT
 		);
-
-		CREATE TABLE IF NOT EXISTS user_access (
-			book_id TEXT NOT NULL,
-			user_id TEXT NOT NULL,
-			PRIMARY KEY (book_id, user_id),
-			FOREIGN KEY (book_id) REFERENCES books(id),
-			FOREIGN KEY (user_id) REFERENCES users(username)
-		);
 	`)
 	return err
 }
@@ -80,33 +72,4 @@ func InsertUserAccess(store *storage.SQLStorage, user User, bookID string) error
 		VALUES (?, ?)
 	`, bookID, user.Username)
 	return err
-}
-
-func AllHaveAccess(store *storage.SQLStorage, bookID string) (bool, error) {
-	var hasAccess bool
-
-	err := store.DB.QueryRow(`
-		SELECT NOT EXISTS (
-			SELECT 1
-			FROM user_access
-			WHERE book_id = ?
-		)
-	`, bookID).Scan(&hasAccess)
-
-	return hasAccess, err
-}
-
-func UserNameHasAccess(store *storage.SQLStorage, userName, bookID string) (bool, error) {
-	var hasAccess bool
-
-	err := store.DB.QueryRow(`
-		SELECT EXISTS (
-			SELECT 1
-			FROM user_access
-			WHERE book_id = ?
-				AND user_id = ?
-		)
-	`, bookID, bookID, userName).Scan(&hasAccess)
-
-	return hasAccess, err
 }
